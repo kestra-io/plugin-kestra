@@ -265,7 +265,8 @@ class SetTest extends AbstractKestraEeContainerTest {
         assertThatThrownBy(() -> set.run(runContext))
             .isInstanceOf(KestraRuntimeException.class)
             .hasMessageContaining("Cannot read asset '%s'".formatted(assetId))
-            .hasMessageContaining("401");
+            .hasMessageContaining("401")
+            .hasMessageContaining("Check that the credentials can read assets");
         assertThat(kestraTestDataUtils.assetExists(assetId)).isFalse();
     }
 

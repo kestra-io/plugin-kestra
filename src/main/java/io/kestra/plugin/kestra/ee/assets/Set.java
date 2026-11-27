@@ -120,8 +120,14 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
 
         Asset asset = new Asset()
             .namespace(runContext.render(namespace).as(String.class).orElse(null))
-            .id(runContext.render(assetId).as(String.class).orElseThrow())
-            .type(runContext.render(assetType).as(String.class).orElseThrow())
+            .id(
+                runContext.render(assetId).as(String.class)
+                    .orElseThrow(() -> new KestraRuntimeException("The assetId property rendered empty. Set it to the ID of the asset."))
+            )
+            .type(
+                runContext.render(assetType).as(String.class)
+                    .orElseThrow(() -> new KestraRuntimeException("The assetType property rendered empty. Set it to the type of the asset."))
+            )
             .displayName(runContext.render(displayName).as(String.class).orElse(null))
             .description(runContext.render(assetDescription).as(String.class).orElse(null))
             .metadata(runContext.render(metadata).asMap(String.class, Object.class));
@@ -189,8 +195,11 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
             if (e.getCode() == 404) {
                 return Optional.empty();
             }
+            var action = e.getCode() == 401 || e.getCode() == 403
+                ? "Check that the credentials can read assets in this tenant."
+                : "Run the task again, and check the Kestra server logs if it keeps failing.";
             throw new KestraRuntimeException(
-                "Cannot read asset '%s' before updating it: the server answered HTTP %d. Check that the credentials can read assets in this tenant.".formatted(id, e.getCode()), e
+                "Cannot read asset '%s' before updating it: the server answered HTTP %d. %s".formatted(id, e.getCode(), action), e
             );
         }
     }
