@@ -297,18 +297,22 @@ class SetTest extends AbstractKestraEeContainerTest {
     }
 
     @Test
-    void unknownTenantIsNotARace() throws Exception {
-        var assetId = IdUtils.create();
-        var set = setTask(assetId)
-            .tenantId(Property.ofValue("unknown-tenant"))
-            .failIfExists(Property.ofValue(false))
-            .build();
-        var runContext = TestsUtils.mockRunContext(runContextFactory, set, Map.of());
+    void unknownTenantFails() throws Exception {
+        for (var failIfExists : java.util.List.of(true, false)) {
+            var set = setTask(IdUtils.create())
+                .tenantId(Property.ofValue("unknown-tenant"))
+                .failIfExists(Property.ofValue(failIfExists))
+                .build();
+            var runContext = TestsUtils.mockRunContext(runContextFactory, set, Map.of());
 
-        assertThatThrownBy(() -> set.run(runContext))
-            .isInstanceOf(ApiException.class)
-            .hasMessageNotContaining("while Set ran")
-            .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo(404));
+            assertThatThrownBy(() -> set.run(runContext))
+                .as("failIfExists: %s", failIfExists)
+                .isInstanceOf(KestraRuntimeException.class)
+                .hasMessage("Tenant 'unknown-tenant' does not exist. Check the tenantId property.")
+                .cause()
+                .isInstanceOf(ApiException.class)
+                .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(404));
+        }
     }
 
     @Test
@@ -319,19 +323,8 @@ class SetTest extends AbstractKestraEeContainerTest {
             .build();
         first.run(TestsUtils.mockRunContext(runContextFactory, first, Map.of()));
 
-        var update = Set.builder()
-            .id(IdUtils.create())
-            .type(Set.class.getName())
-            .kestraUrl(Property.ofValue(KESTRA_URL))
-            .auth(
-                AbstractKestraTask.Auth.builder()
-                    .username(Property.ofValue(USERNAME))
-                    .password(Property.ofValue(PASSWORD))
-                    .build()
-            )
-            .tenantId(Property.ofValue(TENANT_ID))
-            .assetId(Property.ofValue(assetId))
-            .assetType(Property.ofValue("MY_ASSET_TYPE"))
+        var update = setTask(assetId)
+            .namespace(null)
             .failIfExists(Property.ofValue(false))
             .displayName(Property.ofValue("Changed"))
             .build();

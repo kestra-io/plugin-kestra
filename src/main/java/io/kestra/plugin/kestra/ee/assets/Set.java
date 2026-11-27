@@ -133,6 +133,9 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
             try {
                 assets.createAsset(rTenant, body);
             } catch (ApiException e) {
+                if (UnknownTenant.in(e)) {
+                    throw UnknownTenant.error(rTenant, e);
+                }
                 if (e.getCode() == 409) {
                     throw new KestraRuntimeException(
                         "Asset '%s' already exists. Set failIfExists: false to update it.".formatted(asset.getId()), e
@@ -180,6 +183,9 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
         try {
             return Optional.of(assets.asset(id, tenant, false));
         } catch (ApiException e) {
+            if (UnknownTenant.in(e)) {
+                throw UnknownTenant.error(tenant, e);
+            }
             if (e.getCode() == 404) {
                 return Optional.empty();
             }
@@ -189,7 +195,7 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
         }
     }
 
-    // Both sides go through the YAML mapper the request uses, so a value the server stores in another type (the string "1" as 1) compares equal.
+    // The server may store a value in another type ("1" as 1), so both sides take the same YAML round trip.
     private static void warnOnDifferingMetadata(RunContext runContext, Asset requested, AssetsControllerApiAsset stored) {
         if (stored.getMetadata() == null) {
             return;

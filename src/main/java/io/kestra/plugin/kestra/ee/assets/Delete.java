@@ -88,9 +88,8 @@ public class Delete extends AbstractKestraTask implements RunnableTask<VoidOutpu
             if (e.getCode() != 404) {
                 throw e;
             }
-            // An unknown tenant also answers 404; only its body says "Unknown tenant".
-            if (e.getResponseBody() != null && e.getResponseBody().contains("Unknown tenant")) {
-                throw new KestraRuntimeException("Tenant '%s' does not exist. Check the tenantId property.".formatted(rTenant), e);
+            if (UnknownTenant.in(e)) {
+                throw UnknownTenant.error(rTenant, e);
             }
             if (rFailIfNotExists) {
                 throw new KestraRuntimeException(

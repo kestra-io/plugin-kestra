@@ -107,7 +107,10 @@ class DeleteTest extends AbstractKestraEeContainerTest {
 
         var warning = TestsUtils.awaitLog(logs, log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId));
         assertThat(warning.getMessage()).contains("does not exist");
-        assertThat(logs).filteredOn(log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId)).hasSize(1);
+        Awaitility.await()
+            .during(Duration.ofMillis(500))
+            .atMost(Duration.ofSeconds(2))
+            .until(() -> logs.stream().filter(log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId)).count() == 1);
     }
 
     @Test
@@ -127,6 +130,8 @@ class DeleteTest extends AbstractKestraEeContainerTest {
 
     @Test
     void unknownTenantFails() throws Exception {
+        var logs = new CopyOnWriteArrayList<LogEntry>();
+        logQueue.addListener(logs::add);
         var assetId = IdUtils.create();
         var delete = deleteTask(assetId)
             .tenantId(Property.ofValue("unknown-tenant"))
@@ -136,10 +141,14 @@ class DeleteTest extends AbstractKestraEeContainerTest {
 
         assertThatThrownBy(() -> delete.run(runContext))
             .isInstanceOf(KestraRuntimeException.class)
-            .hasMessageContaining("Tenant 'unknown-tenant' does not exist")
+            .hasMessage("Tenant 'unknown-tenant' does not exist. Check the tenantId property.")
             .cause()
             .isInstanceOf(ApiException.class)
             .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode()));
+        Awaitility.await()
+            .during(Duration.ofMillis(500))
+            .atMost(Duration.ofSeconds(2))
+            .until(() -> logs.stream().noneMatch(log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId)));
     }
 
     private Delete.DeleteBuilder<?, ?> deleteTask(String assetId) {
