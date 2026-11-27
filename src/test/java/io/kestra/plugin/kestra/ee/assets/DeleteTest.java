@@ -1,9 +1,10 @@
 package io.kestra.plugin.kestra.ee.assets;
 
-import java.util.List;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.slf4j.event.Level;
@@ -75,7 +76,7 @@ class DeleteTest extends AbstractKestraEeContainerTest {
 
     @Test
     void existingAssetDeletedWithFlag() throws Exception {
-        List<LogEntry> logs = new CopyOnWriteArrayList<>();
+        var logs = new CopyOnWriteArrayList<LogEntry>();
         logQueue.addListener(logs::add);
         var assetId = IdUtils.create();
         kestraTestDataUtils.createAsset(assetId, "MY_ASSET_TYPE");
@@ -87,12 +88,15 @@ class DeleteTest extends AbstractKestraEeContainerTest {
 
         var apiException = Assertions.assertThrows(ApiException.class, () -> kestraTestDataUtils.getAsset(assetId));
         assertThat(apiException.getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
-        assertThat(logs).noneMatch(log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId));
+        Awaitility.await()
+            .during(Duration.ofMillis(500))
+            .atMost(Duration.ofSeconds(2))
+            .until(() -> logs.stream().noneMatch(log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId)));
     }
 
     @Test
     void missingAssetAccepted() throws Exception {
-        List<LogEntry> logs = new CopyOnWriteArrayList<>();
+        var logs = new CopyOnWriteArrayList<LogEntry>();
         logQueue.addListener(logs::add);
         var assetId = IdUtils.create();
         var delete = deleteTask(assetId)
@@ -116,6 +120,23 @@ class DeleteTest extends AbstractKestraEeContainerTest {
             .isInstanceOf(KestraRuntimeException.class)
             .hasMessageContaining("'%s'".formatted(assetId))
             .hasMessageContaining("failIfNotExists: false")
+            .cause()
+            .isInstanceOf(ApiException.class)
+            .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode()));
+    }
+
+    @Test
+    void unknownTenantFails() throws Exception {
+        var assetId = IdUtils.create();
+        var delete = deleteTask(assetId)
+            .tenantId(Property.ofValue("unknown-tenant"))
+            .failIfNotExists(Property.ofValue(false))
+            .build();
+        var runContext = TestsUtils.mockRunContext(runContextFactory, delete, Map.of());
+
+        assertThatThrownBy(() -> delete.run(runContext))
+            .isInstanceOf(KestraRuntimeException.class)
+            .hasMessageContaining("Tenant 'unknown-tenant' does not exist")
             .cause()
             .isInstanceOf(ApiException.class)
             .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode()));

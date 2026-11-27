@@ -1,9 +1,10 @@
 package io.kestra.plugin.kestra.ee.assets;
 
-import java.util.List;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.slf4j.event.Level;
 
@@ -146,7 +147,7 @@ class SetTest extends AbstractKestraEeContainerTest {
 
     @Test
     void warnsOnDifferingMetadata() throws Exception {
-        List<LogEntry> logs = new CopyOnWriteArrayList<>();
+        var logs = new CopyOnWriteArrayList<LogEntry>();
         logQueue.addListener(logs::add);
         var assetId = IdUtils.create();
         var first = setTask(assetId)
@@ -160,14 +161,17 @@ class SetTest extends AbstractKestraEeContainerTest {
             .build();
         update.run(TestsUtils.mockRunContext(runContextFactory, update, Map.of()));
 
-        var warning = TestsUtils.awaitLog(logs, log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId));
-        assertThat(warning.getMessage()).contains("metadata keys [b];");
+        TestsUtils.awaitLog(logs, log -> log.getLevel() == Level.INFO && log.getMessage().contains("Updated existing asset '%s'".formatted(assetId)));
+        assertThat(logs)
+            .filteredOn(log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId))
+            .singleElement()
+            .satisfies(warning -> assertThat(warning.getMessage()).contains("metadata keys [b];"));
         assertThat(kestraTestDataUtils.getAsset(assetId).getMetadata()).containsEntry("b", "changed");
     }
 
     @Test
     void noWarningOnSameMetadata() throws Exception {
-        List<LogEntry> logs = new CopyOnWriteArrayList<>();
+        var logs = new CopyOnWriteArrayList<LogEntry>();
         logQueue.addListener(logs::add);
         var assetId = IdUtils.create();
         Map<String, Object> metadata = Map.of(
@@ -240,6 +244,7 @@ class SetTest extends AbstractKestraEeContainerTest {
             .hasMessageContaining("'%s'".formatted(assetId))
             .hasMessageContaining("locked")
             .cause()
+            .isInstanceOf(ApiException.class)
             .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(423));
     }
 
@@ -262,6 +267,48 @@ class SetTest extends AbstractKestraEeContainerTest {
             .hasMessageContaining("Cannot read asset '%s'".formatted(assetId))
             .hasMessageContaining("401");
         assertThat(kestraTestDataUtils.assetExists(assetId)).isFalse();
+    }
+
+    @Test
+    void updatePathCreatesMissing() throws Exception {
+        var logs = new CopyOnWriteArrayList<LogEntry>();
+        logQueue.addListener(logs::add);
+        var assetId = IdUtils.create();
+        Map<String, Object> metadata = Map.of("system", "my-system", "schema", "analytics");
+        var set = setTask(assetId)
+            .failIfExists(Property.ofValue(false))
+            .displayName(Property.ofValue("My Asset"))
+            .assetDescription(Property.ofValue("My description"))
+            .metadata(Property.ofValue(metadata))
+            .build();
+
+        set.run(TestsUtils.mockRunContext(runContextFactory, set, Map.of()));
+
+        var asset = kestraTestDataUtils.getAsset(assetId);
+        assertThat(asset.getNamespace()).isEqualTo(NAMESPACE);
+        assertThat(asset.getType()).isEqualTo("MY_ASSET_TYPE");
+        assertThat(asset.getDisplayName()).isEqualTo("My Asset");
+        assertThat(asset.getDescription()).isEqualTo("My description");
+        assertThat(asset.getMetadata()).isEqualTo(metadata);
+        Awaitility.await()
+            .during(Duration.ofMillis(500))
+            .atMost(Duration.ofSeconds(2))
+            .until(() -> logs.stream().noneMatch(log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId)));
+    }
+
+    @Test
+    void unknownTenantIsNotARace() throws Exception {
+        var assetId = IdUtils.create();
+        var set = setTask(assetId)
+            .tenantId(Property.ofValue("unknown-tenant"))
+            .failIfExists(Property.ofValue(false))
+            .build();
+        var runContext = TestsUtils.mockRunContext(runContextFactory, set, Map.of());
+
+        assertThatThrownBy(() -> set.run(runContext))
+            .isInstanceOf(ApiException.class)
+            .hasMessageNotContaining("while Set ran")
+            .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo(404));
     }
 
     @Test

@@ -34,7 +34,9 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @Schema(
     title = "Create an asset, or update it with failIfExists false",
-    description = "Creates an asset for the current tenant with the provided ID, type, display name, description, and metadata. By default the task fails when the asset already exists; with `failIfExists: false` it updates the existing asset instead."
+    description = """
+        Creates an asset for the current tenant with the provided ID, type, display name, description, and metadata.
+        By default the task fails when the asset already exists; with `failIfExists: false` it updates the existing asset instead."""
 )
 @Plugin(
     examples = {
@@ -109,7 +111,7 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
             Set it to `false` to update the existing asset instead: the given fields replace the stored ones, omitted fields keep their stored values, metadata is merged key by key, and a warning lists the metadata keys whose stored value changes."""
     )
     @Builder.Default
-    @PluginProperty(group = "advanced")
+    @PluginProperty(group = "reliability")
     private Property<Boolean> failIfExists = Property.ofValue(true);
 
     @Override
@@ -142,18 +144,21 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
         }
 
         var existing = find(assets, asset.getId(), rTenant);
-        try {
-            if (existing.isEmpty()) {
+        if (existing.isEmpty()) {
+            try {
                 assets.createAsset(rTenant, body);
-                return null;
+            } catch (ApiException e) {
+                throw e.getCode() == 409 ? changedWhileRunning(asset.getId(), e) : e;
             }
-            warnOnDifferingMetadata(runContext, asset, existing.get());
+            return null;
+        }
+
+        warnOnDifferingMetadata(runContext, asset, existing.get());
+        try {
             assets.updateAsset(asset.getId(), rTenant, body);
         } catch (ApiException e) {
             throw switch (e.getCode()) {
-                case 409, 404 -> new KestraRuntimeException(
-                    "Asset '%s' was created or deleted by someone else while Set ran. Run the task again.".formatted(asset.getId()), e
-                );
+                case 404 -> changedWhileRunning(asset.getId(), e);
                 case 423 -> new KestraRuntimeException(
                     "Asset '%s' is locked, so it cannot be updated. Wait for the lock to be released, then run the task again.".formatted(asset.getId()), e
                 );
@@ -165,6 +170,12 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
         return null;
     }
 
+    private static KestraRuntimeException changedWhileRunning(String id, ApiException cause) {
+        return new KestraRuntimeException(
+            "Asset '%s' was created or deleted by someone else while Set ran. Run the task again.".formatted(id), cause
+        );
+    }
+
     private static Optional<AssetsControllerApiAsset> find(AssetsApi assets, String id, String tenant) {
         try {
             return Optional.of(assets.asset(id, tenant, false));
@@ -173,14 +184,14 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
                 return Optional.empty();
             }
             throw new KestraRuntimeException(
-                "Cannot read asset '%s' before updating it: the server answered HTTP %d.".formatted(id, e.getCode()), e
+                "Cannot read asset '%s' before updating it: the server answered HTTP %d. Check that the credentials can read assets in this tenant.".formatted(id, e.getCode()), e
             );
         }
     }
 
     // Both sides go through the YAML mapper the request uses, so a value the server stores in another type (the string "1" as 1) compares equal.
     private static void warnOnDifferingMetadata(RunContext runContext, Asset requested, AssetsControllerApiAsset stored) {
-        if (requested.getMetadata() == null || stored.getMetadata() == null) {
+        if (stored.getMetadata() == null) {
             return;
         }
         try {

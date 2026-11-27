@@ -71,23 +71,26 @@ public class Delete extends AbstractKestraTask implements RunnableTask<VoidOutpu
             Set it to `false` to accept a missing asset: the task logs a warning and succeeds."""
     )
     @Builder.Default
-    @PluginProperty(group = "advanced")
+    @PluginProperty(group = "reliability")
     private Property<Boolean> failIfNotExists = Property.ofValue(true);
 
     @Override
     public VoidOutput run(RunContext runContext) throws Exception {
         var kestraClient = kestraClient(runContext);
-        var rAssetId = runContext.render(assetId).as(String.class).orElseThrow();
+        var rAssetId = runContext.render(assetId).as(String.class)
+            .orElseThrow(() -> new KestraRuntimeException("The assetId property rendered empty. Set it to the ID of the asset to delete."));
+        var rTenant = runContext.render(tenantId).as(String.class).orElse(runContext.flowInfo().tenantId());
         var rFailIfNotExists = runContext.render(failIfNotExists).as(Boolean.class).orElse(true);
 
         try {
-            kestraClient.assets().deleteAsset(
-                rAssetId,
-                runContext.render(tenantId).as(String.class).orElse(runContext.flowInfo().tenantId())
-            );
+            kestraClient.assets().deleteAsset(rAssetId, rTenant);
         } catch (ApiException e) {
             if (e.getCode() != 404) {
                 throw e;
+            }
+            // An unknown tenant also answers 404; only its body says "Unknown tenant".
+            if (e.getResponseBody() != null && e.getResponseBody().contains("Unknown tenant")) {
+                throw new KestraRuntimeException("Tenant '%s' does not exist. Check the tenantId property.".formatted(rTenant), e);
             }
             if (rFailIfNotExists) {
                 throw new KestraRuntimeException(
