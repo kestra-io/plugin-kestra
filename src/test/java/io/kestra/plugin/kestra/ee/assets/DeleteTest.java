@@ -151,6 +151,29 @@ class DeleteTest extends AbstractKestraEeContainerTest {
             .until(() -> logs.stream().noneMatch(log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId)));
     }
 
+    @Test
+    void failedDeleteFails() {
+        var assetId = IdUtils.create();
+        var delete = deleteTask(assetId)
+            .auth(
+                AbstractKestraTask.Auth.builder()
+                    .username(Property.ofValue(USERNAME))
+                    .password(Property.ofValue("wrong-password"))
+                    .build()
+            )
+            .build();
+        var runContext = TestsUtils.mockRunContext(runContextFactory, delete, Map.of());
+
+        assertThatThrownBy(() -> delete.run(runContext))
+            .isInstanceOf(KestraRuntimeException.class)
+            .hasMessageContaining("Cannot delete asset '%s'".formatted(assetId))
+            .hasMessageContaining("401")
+            .hasMessageContaining("Check that the credentials can delete assets")
+            .cause()
+            .isInstanceOf(ApiException.class)
+            .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode()));
+    }
+
     private Delete.DeleteBuilder<?, ?> deleteTask(String assetId) {
         return Delete.builder()
             .id(IdUtils.create())

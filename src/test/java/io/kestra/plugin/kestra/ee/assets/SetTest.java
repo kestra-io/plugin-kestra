@@ -221,8 +221,10 @@ class SetTest extends AbstractKestraEeContainerTest {
 
     @Test
     void lockedAssetFails() throws Exception {
+        var logs = new CopyOnWriteArrayList<LogEntry>();
+        logQueue.addListener(logs::add);
         var assetId = IdUtils.create();
-        var first = setTask(assetId).build();
+        var first = setTask(assetId).metadata(Property.ofValue(Map.of("a", "1"))).build();
         first.run(TestsUtils.mockRunContext(runContextFactory, first, Map.of()));
         // The server lets a user update an asset under their own manual lock, so an execution holds this one.
         var flow = kestraTestDataUtils.createRandomizedFlow(NAMESPACE);
@@ -236,6 +238,7 @@ class SetTest extends AbstractKestraEeContainerTest {
         var update = setTask(assetId)
             .failIfExists(Property.ofValue(false))
             .displayName(Property.ofValue("Changed"))
+            .metadata(Property.ofValue(Map.of("a", "2")))
             .build();
         var runContext = TestsUtils.mockRunContext(runContextFactory, update, Map.of());
 
@@ -246,6 +249,10 @@ class SetTest extends AbstractKestraEeContainerTest {
             .cause()
             .isInstanceOf(ApiException.class)
             .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(423));
+        Awaitility.await()
+            .during(Duration.ofMillis(500))
+            .atMost(Duration.ofSeconds(2))
+            .until(() -> logs.stream().noneMatch(log -> log.getLevel() == Level.WARN && log.getMessage().contains(assetId)));
     }
 
     @Test
@@ -267,6 +274,30 @@ class SetTest extends AbstractKestraEeContainerTest {
             .hasMessageContaining("Cannot read asset '%s'".formatted(assetId))
             .hasMessageContaining("401")
             .hasMessageContaining("Check that the credentials can read assets");
+        assertThat(kestraTestDataUtils.assetExists(assetId)).isFalse();
+    }
+
+    @Test
+    void failedCreateFails() {
+        var assetId = IdUtils.create();
+        var set = setTask(assetId)
+            .auth(
+                AbstractKestraTask.Auth.builder()
+                    .username(Property.ofValue(USERNAME))
+                    .password(Property.ofValue("wrong-password"))
+                    .build()
+            )
+            .build();
+        var runContext = TestsUtils.mockRunContext(runContextFactory, set, Map.of());
+
+        assertThatThrownBy(() -> set.run(runContext))
+            .isInstanceOf(KestraRuntimeException.class)
+            .hasMessageContaining("Cannot create asset '%s'".formatted(assetId))
+            .hasMessageContaining("401")
+            .hasMessageContaining("Check that the credentials can create assets")
+            .cause()
+            .isInstanceOf(ApiException.class)
+            .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(401));
         assertThat(kestraTestDataUtils.assetExists(assetId)).isFalse();
     }
 

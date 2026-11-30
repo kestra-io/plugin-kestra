@@ -86,7 +86,7 @@ public class Delete extends AbstractKestraTask implements RunnableTask<VoidOutpu
             kestraClient.assets().deleteAsset(rAssetId, rTenant);
         } catch (ApiException e) {
             if (e.getCode() != 404) {
-                throw e;
+                throw FailedAssetCall.error("delete", rAssetId, e);
             }
             if (UnknownTenant.in(e)) {
                 throw UnknownTenant.error(rTenant, e);

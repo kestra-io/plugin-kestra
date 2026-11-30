@@ -1,5 +1,6 @@
 package io.kestra.plugin.kestra.ee.assets;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -147,7 +148,7 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
                         "Asset '%s' already exists. Set failIfExists: false to update it.".formatted(asset.getId()), e
                     );
                 }
-                throw e;
+                throw FailedAssetCall.error("create", asset.getId(), e);
             }
             return null;
         }
@@ -157,12 +158,12 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
             try {
                 assets.createAsset(rTenant, body);
             } catch (ApiException e) {
-                throw e.getCode() == 409 ? changedWhileRunning(asset.getId(), e) : e;
+                throw e.getCode() == 409 ? changedWhileRunning(asset.getId(), e) : FailedAssetCall.error("create", asset.getId(), e);
             }
             return null;
         }
 
-        warnOnDifferingMetadata(runContext, asset, existing.get());
+        var differing = differingMetadataKeys(runContext, asset, existing.get());
         try {
             assets.updateAsset(asset.getId(), rTenant, body);
         } catch (ApiException e) {
@@ -171,8 +172,11 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
                 case 423 -> new KestraRuntimeException(
                     "Asset '%s' is locked, so it cannot be updated. Wait for the lock to be released, then run the task again.".formatted(asset.getId()), e
                 );
-                default -> e;
+                default -> FailedAssetCall.error("update", asset.getId(), e);
             };
+        }
+        if (!differing.isEmpty()) {
+            runContext.logger().warn("Asset '{}' already existed with different values for metadata keys {}; they were updated.", asset.getId(), differing);
         }
         runContext.logger().info("Updated existing asset '{}'.", asset.getId());
 
@@ -195,32 +199,25 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
             if (e.getCode() == 404) {
                 return Optional.empty();
             }
-            var action = e.getCode() == 401 || e.getCode() == 403
-                ? "Check that the credentials can read assets in this tenant."
-                : "Run the task again, and check the Kestra server logs if it keeps failing.";
-            throw new KestraRuntimeException(
-                "Cannot read asset '%s' before updating it: the server answered HTTP %d. %s".formatted(id, e.getCode(), action), e
-            );
+            throw FailedAssetCall.error("read", id, e);
         }
     }
 
     // The server may store a value in another type ("1" as 1), so both sides take the same YAML round trip.
-    private static void warnOnDifferingMetadata(RunContext runContext, Asset requested, AssetsControllerApiAsset stored) {
+    private static List<String> differingMetadataKeys(RunContext runContext, Asset requested, AssetsControllerApiAsset stored) {
         if (stored.getMetadata() == null) {
-            return;
+            return List.of();
         }
         try {
             var wanted = normalize(requested.getMetadata());
             var current = normalize(stored.getMetadata());
-            var differing = wanted.keySet().stream()
+            return wanted.keySet().stream()
                 .filter(key -> current.containsKey(key) && !Objects.equals(wanted.get(key), current.get(key)))
                 .sorted()
                 .toList();
-            if (!differing.isEmpty()) {
-                runContext.logger().warn("Asset '{}' already exists with different values for metadata keys {}; they are updated.", requested.getId(), differing);
-            }
         } catch (JsonProcessingException e) {
             runContext.logger().debug("Could not compare the metadata of asset '{}'.", requested.getId(), e);
+            return List.of();
         }
     }
 
