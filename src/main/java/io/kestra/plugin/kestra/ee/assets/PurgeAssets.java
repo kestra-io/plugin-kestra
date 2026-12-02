@@ -131,18 +131,6 @@ public class PurgeAssets extends AbstractKestraTask implements RunnableTask<Purg
     @PluginProperty(group = "main")
     private Property<Boolean> purgeAssetUsages = Property.ofValue(true);
 
-    /**
-     * @deprecated since Kestra 2.1, lineage is stored as asset relations and deleted along with the purged assets.
-     */
-    @Deprecated
-    @Schema(
-        title = "Deprecated: has no effect",
-        description = "Since Kestra 2.1, asset lineage is stored as asset relations and is deleted along with the purged assets. Kept so existing flows remain valid."
-    )
-    @Nullable
-    @PluginProperty(group = "advanced")
-    private Property<Boolean> purgeAssetLineages;
-
     @Override
     public PurgeOutput run(RunContext runContext) throws Exception {
         Boolean rPurgeAssetUsages = runContext.render(purgeAssetUsages).as(Boolean.class).orElse(true);
@@ -201,14 +189,6 @@ public class PurgeAssets extends AbstractKestraTask implements RunnableTask<Purg
                     )
                 ).getCount()
             );
-        }
-
-        // Kept for backward compatibility: lineage events no longer exist, lineage relations go with the purged assets.
-        if (purgeAssetLineages != null) {
-            runContext.logger().warn("'purgeAssetLineages' is deprecated and has no effect: asset lineage is deleted along with the purged assets.");
-        }
-        if (runContext.render(purgeAssetLineages).as(Boolean.class).orElse(true)) {
-            outputBuilder.purgedAssetLineagesCount(0);
         }
 
         return outputBuilder.build();
@@ -297,16 +277,5 @@ public class PurgeAssets extends AbstractKestraTask implements RunnableTask<Purg
         )
         @PluginProperty(group = "advanced")
         private Integer purgedAssetUsagesCount;
-
-        /**
-         * @deprecated since Kestra 2.1, lineage is deleted along with the purged assets and is not counted.
-         */
-        @Deprecated
-        @Schema(
-            title = "Deprecated: always 0",
-            description = "Since Kestra 2.1, asset lineage is deleted along with the purged assets and is not counted separately. Kept so existing expressions remain valid."
-        )
-        @PluginProperty(group = "advanced")
-        private Integer purgedAssetLineagesCount;
     }
 }
