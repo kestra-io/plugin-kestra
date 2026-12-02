@@ -54,11 +54,11 @@ Timeouts: set `connectTimeout` and `readTimeout` (ISO-8601 durations, must be po
 
 ## Enterprise Edition tasks
 
-`ee/assets.Set` creates or updates an asset — set `assetId` and `assetType` (both required). Optionally set `namespace`, `displayName`, `assetDescription`, and `metadata`.
+`ee/assets.Set` creates an asset — set `assetId` and `assetType` (both required). Optionally set `namespace`, `displayName`, `assetDescription`, and `metadata`. It fails when the asset already exists; set `failIfExists: false` to update it instead (metadata is merged key by key, and a warning lists the keys whose stored value changes).
 
 `ee/assets.List` lists assets — filter by `namespace`, `types`, and `metadataQuery`. Set `fetchType` (default `STORE`). The output includes `assets`, `asset`, `uri`, and `size`.
 
-`ee/assets.Delete` deletes an asset by `assetId` (required).
+`ee/assets.Delete` deletes an asset by `assetId` (required). It fails when the asset does not exist; set `failIfNotExists: false` to accept a missing asset with a warning.
 
 `ee/assets.PurgeAssets` purges assets before an `endDate` (required) — control what is purged with `purgeAssets`, `purgeAssetUsages`, and `purgeAssetLineages` (all default `true`).
 
