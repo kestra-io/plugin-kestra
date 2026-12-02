@@ -85,6 +85,25 @@ public class PurgeAssetsTest extends AbstractKestraEeContainerTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
+    void deprecatedLineagePurgeShouldBeAcceptedAndIgnored() throws Exception {
+        RunContext runContext = runContextFactory.of();
+
+        PurgeAssets defaults = baseTaskBuilder()
+            .namespace(Property.ofValue(NAMESPACE + ".deprecated"))
+            .endDate(Property.ofValue(Instant.now().plus(Duration.ofDays(1))))
+            .purgeAssets(Property.ofValue(false))
+            .purgeAssetUsages(Property.ofValue(false))
+            .build();
+        assertThat(defaults.run(runContext).getPurgedAssetLineagesCount(), is(0));
+
+        PurgeAssets disabled = defaults.toBuilder()
+            .purgeAssetLineages(Property.ofValue(false))
+            .build();
+        assertThat(disabled.run(runContext).getPurgedAssetLineagesCount(), nullValue());
+    }
+
+    @Test
     void shouldFilterByNamespaceForAssetsAndUsages() throws Exception {
         TestData matching = createAssetsAndExecutionData(NAMESPACE + ".ns.matching", Map.of("env", "test"));
         TestData other = createAssetsAndExecutionData(NAMESPACE + ".ns.other", Map.of("env", "test"));
