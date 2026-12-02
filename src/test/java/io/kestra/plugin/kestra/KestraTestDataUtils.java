@@ -219,15 +219,10 @@ public class KestraTestDataUtils {
         );
     }
 
-    public PagedResultsAssetsControllerApiAssetLineageEvent getAssetLineagesForNamespace(String namespace) throws ApiException {
-        return kestraClient.assets().searchAssetLineageEvents(
-            tenantId, 1, MAX_PAGE_SIZE, null, List.of(
-                new QueryFilter()
-                    .field(QueryFilterField.NAMESPACE)
-                    .operation(QueryFilterOp.EQUALS)
-                    .value(namespace)
-            )
-        );
+    public long countAssetRelations(String assetId) throws ApiException {
+        return kestraClient.assets().assetRelationSummary(assetId, tenantId, null).getGroups().stream()
+            .mapToLong(AssetsControllerApiRelationGroup::getTotal)
+            .sum();
     }
 
     public AssetsControllerApiAsset getAsset(String assetId) throws ApiException {
@@ -262,6 +257,18 @@ public class KestraTestDataUtils {
 
     public AssetsControllerApiAsset createAsset(String assetId, String type) throws ApiException {
         return createAsset(null, assetId, type, null);
+    }
+
+    public ReusableInputsWithSource createReusableInputs(String namespace, String id, String source) throws ApiException {
+        return kestraClient.reusableInputs().createOrUpdateReusableInputs(namespace, id, tenantId, source, false);
+    }
+
+    public ReusableInputsWithSource createDraftReusableInputs(String namespace, String id, String source) throws ApiException {
+        return kestraClient.reusableInputs().createOrUpdateReusableInputs(namespace, id, tenantId, source, false, true);
+    }
+
+    public ReusableInputsWithSource getReusableInputs(String namespace, String id) throws ApiException {
+        return kestraClient.reusableInputs().reusableInputs(namespace, id, tenantId, null);
     }
 
     public void resumeExecution(String executionId) throws ApiException {

@@ -125,19 +125,20 @@ public class Fetch extends AbstractKestraTask implements RunnableTask<Fetch.Outp
         AtomicLong count = new AtomicLong();
 
         try (OutputStream output = new FileOutputStream(tempFile)) {
-            io.kestra.sdk.model.Level sdkLogLevel = io.kestra.sdk.model.Level.fromValue(
-                runContext.render(this.level).as(Level.class).orElse(Level.INFO).name()
-            );
+            QueryFilter minLevel = new QueryFilter()
+                .field(QueryFilterField.MIN_LEVEL)
+                .operation(QueryFilterOp.GREATER_THAN_OR_EQUAL_TO)
+                .value(runContext.render(this.level).as(Level.class).orElse(Level.INFO).name());
 
             List<String> taskIds = runContext.render(this.tasksId).asList(String.class);
 
             if (!taskIds.isEmpty()) {
                 for (String taskId : taskIds) {
-                    var logs = kestraClient.logs().listLogsFromExecution(
-                        executionInfo.id(),
-                        targetTenantId,
-                        logFilters(sdkLogLevel, taskId)
-                    );
+                    QueryFilter task = new QueryFilter()
+                        .field(QueryFilterField.TASK_ID)
+                        .operation(QueryFilterOp.EQUALS)
+                        .value(taskId);
+                    var logs = kestraClient.logs().listLogsFromExecution(executionInfo.id(), targetTenantId, List.of(minLevel, task));
 
                     if (logs != null) {
                         logs.forEach(throwConsumer(log ->
@@ -148,11 +149,7 @@ public class Fetch extends AbstractKestraTask implements RunnableTask<Fetch.Outp
                     }
                 }
             } else {
-                var logs = kestraClient.logs().listLogsFromExecution(
-                    executionInfo.id(),
-                    targetTenantId,
-                    logFilters(sdkLogLevel, null)
-                );
+                var logs = kestraClient.logs().listLogsFromExecution(executionInfo.id(), targetTenantId, List.of(minLevel));
 
                 if (logs != null) {
                     logs.forEach(throwConsumer(log ->
@@ -168,21 +165,6 @@ public class Fetch extends AbstractKestraTask implements RunnableTask<Fetch.Outp
             .uri(runContext.storage().putFile(tempFile))
             .size(count.get())
             .build();
-    }
-
-    private static List<QueryFilter> logFilters(io.kestra.sdk.model.Level minLevel, String taskId) {
-        var minLevelFilter = new QueryFilter()
-            .field(QueryFilterField.MIN_LEVEL)
-            .operation(QueryFilterOp.GREATER_THAN_OR_EQUAL_TO)
-            .value(minLevel.getValue());
-        if (taskId == null) {
-            return List.of(minLevelFilter);
-        }
-        var taskIdFilter = new QueryFilter()
-            .field(QueryFilterField.TASK_ID)
-            .operation(QueryFilterOp.EQUALS)
-            .value(taskId);
-        return List.of(minLevelFilter, taskIdFilter);
     }
 
     @Builder
