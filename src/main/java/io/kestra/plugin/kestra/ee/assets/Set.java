@@ -153,8 +153,7 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
             return null;
         }
 
-        var storedId = io.kestra.core.models.assets.Asset.normalizeId(asset.getId());
-        var existing = find(assets, storedId, rTenant);
+        var existing = find(assets, asset.getId(), rTenant);
         if (existing.isEmpty()) {
             try {
                 assets.createAsset(rTenant, body);
@@ -166,7 +165,7 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
 
         var differing = differingMetadataKeys(runContext, asset, existing.get());
         try {
-            assets.updateAsset(storedId, rTenant, body);
+            assets.updateAsset(io.kestra.core.models.assets.Asset.normalizeId(asset.getId()), rTenant, body);
         } catch (ApiException e) {
             throw switch (e.getCode()) {
                 case 404 -> changedWhileRunning(asset.getId(), e);
@@ -192,7 +191,7 @@ public class Set extends AbstractKestraTask implements RunnableTask<VoidOutput> 
 
     private static Optional<AssetsControllerApiAsset> find(AssetsApi assets, String id, String tenant) {
         try {
-            return Optional.of(assets.asset(id, tenant, false));
+            return Optional.of(assets.asset(io.kestra.core.models.assets.Asset.normalizeId(id), tenant, false));
         } catch (ApiException e) {
             if (UnknownTenant.in(e)) {
                 throw UnknownTenant.error(tenant, e);
