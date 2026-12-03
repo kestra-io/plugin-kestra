@@ -11,6 +11,7 @@ import org.slf4j.event.Level;
 import io.kestra.core.context.TestRunContextFactory;
 import io.kestra.core.exceptions.KestraRuntimeException;
 import io.kestra.core.junit.annotations.KestraTest;
+import io.kestra.core.models.assets.Asset;
 import io.kestra.core.models.executions.LogEntry;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.queues.DispatchQueueInterface;
@@ -365,6 +366,23 @@ class SetTest extends AbstractKestraEeContainerTest {
         var asset = kestraTestDataUtils.getAsset(assetId);
         assertThat(asset.getNamespace()).isEqualTo("ns.a");
         assertThat(asset.getDisplayName()).isEqualTo("Changed");
+    }
+
+    @Test
+    void shouldCreateThenUpdateAnAssetGivenAnIdWithSlashes() throws Exception {
+        var assetId = "arn:aws:ec2:eu-west-1:123456789012:instance/i-" + IdUtils.create().toLowerCase();
+        var first = setTask(assetId).displayName(Property.ofValue("First")).build();
+        first.run(TestsUtils.mockRunContext(runContextFactory, first, Map.of()));
+
+        var update = setTask(assetId)
+            .failIfExists(Property.ofValue(false))
+            .displayName(Property.ofValue("Changed"))
+            .build();
+        update.run(TestsUtils.mockRunContext(runContextFactory, update, Map.of()));
+
+        var asset = kestraTestDataUtils.getAsset(Asset.normalizeId(assetId));
+        assertThat(asset.getDisplayName()).isEqualTo("Changed");
+        assertThat(asset.getMetadata()).containsEntry(Asset.FULL_ID_METADATA_KEY, assetId);
     }
 
     private Set.SetBuilder<?, ?> setTask(String assetId) {

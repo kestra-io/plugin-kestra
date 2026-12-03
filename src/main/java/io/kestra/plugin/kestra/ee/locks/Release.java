@@ -3,6 +3,7 @@ package io.kestra.plugin.kestra.ee.locks;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
+import io.kestra.core.models.assets.Asset;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.models.tasks.VoidOutput;
@@ -62,7 +63,7 @@ public class Release extends AbstractKestraTask implements RunnableTask<VoidOutp
         String rAssetId = runContext.render(assetId).as(String.class).orElseThrow();
 
         // owner-checked: passing the current execution id releases only this execution's lock.
-        kestraClient.assets().unlockAsset(rAssetId, tenant, runContext.render("{{ execution.id }}"));
+        kestraClient.assets().unlockAsset(Asset.normalizeId(rAssetId), tenant, runContext.render("{{ execution.id }}"));
 
         return null;
     }

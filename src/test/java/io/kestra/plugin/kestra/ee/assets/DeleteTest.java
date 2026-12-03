@@ -12,6 +12,7 @@ import org.slf4j.event.Level;
 import io.kestra.core.context.TestRunContextFactory;
 import io.kestra.core.exceptions.KestraRuntimeException;
 import io.kestra.core.junit.annotations.KestraTest;
+import io.kestra.core.models.assets.Asset;
 import io.kestra.core.models.executions.LogEntry;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.queues.DispatchQueueInterface;
@@ -187,5 +188,28 @@ class DeleteTest extends AbstractKestraEeContainerTest {
             )
             .tenantId(Property.ofValue(TENANT_ID))
             .assetId(Property.ofValue(assetId));
+    }
+
+    @Test
+    void shouldDeleteAnAssetGivenAnIdWithSlashes() throws Exception {
+        String assetId = "arn:aws:ec2:eu-west-1:123456789012:instance/i-" + IdUtils.create().toLowerCase();
+        kestraTestDataUtils.createAsset(assetId, "MY_ASSET_TYPE");
+        Delete delete = Delete.builder()
+            .id(Delete.class.getSimpleName())
+            .type(Delete.class.getName())
+            .kestraUrl(Property.ofValue(KESTRA_URL))
+            .auth(
+                AbstractKestraTask.Auth.builder()
+                    .username(Property.ofValue(USERNAME))
+                    .password(Property.ofValue(PASSWORD))
+                    .build()
+            )
+            .tenantId(Property.ofValue(TENANT_ID))
+            .assetId(Property.ofValue(assetId))
+            .build();
+
+        delete.run(TestsUtils.mockRunContext(this.runContextFactory, delete, Map.of()));
+
+        assertThat(kestraTestDataUtils.assetExists(Asset.normalizeId(assetId))).isFalse();
     }
 }
