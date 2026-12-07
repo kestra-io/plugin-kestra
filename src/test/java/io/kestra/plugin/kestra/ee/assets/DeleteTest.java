@@ -175,6 +175,18 @@ class DeleteTest extends AbstractKestraEeContainerTest {
             .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode()));
     }
 
+    @Test
+    void shouldDeleteAnAssetGivenAnIdWithSlashes() throws Exception {
+        String assetId = "arn:aws:ec2:eu-west-1:123456789012:instance/i-" + IdUtils.create().toLowerCase();
+        kestraTestDataUtils.createAsset(assetId, "MY_ASSET_TYPE");
+        var delete = deleteTask(assetId).build();
+
+        delete.run(TestsUtils.mockRunContext(runContextFactory, delete, Map.of()));
+
+        ApiException apiException = Assertions.assertThrows(ApiException.class, () -> kestraTestDataUtils.getAsset(Asset.normalizeId(assetId)));
+        assertThat(apiException.getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+    }
+
     private Delete.DeleteBuilder<?, ?> deleteTask(String assetId) {
         return Delete.builder()
             .id(IdUtils.create())
@@ -188,28 +200,5 @@ class DeleteTest extends AbstractKestraEeContainerTest {
             )
             .tenantId(Property.ofValue(TENANT_ID))
             .assetId(Property.ofValue(assetId));
-    }
-
-    @Test
-    void shouldDeleteAnAssetGivenAnIdWithSlashes() throws Exception {
-        String assetId = "arn:aws:ec2:eu-west-1:123456789012:instance/i-" + IdUtils.create().toLowerCase();
-        kestraTestDataUtils.createAsset(assetId, "MY_ASSET_TYPE");
-        Delete delete = Delete.builder()
-            .id(Delete.class.getSimpleName())
-            .type(Delete.class.getName())
-            .kestraUrl(Property.ofValue(KESTRA_URL))
-            .auth(
-                AbstractKestraTask.Auth.builder()
-                    .username(Property.ofValue(USERNAME))
-                    .password(Property.ofValue(PASSWORD))
-                    .build()
-            )
-            .tenantId(Property.ofValue(TENANT_ID))
-            .assetId(Property.ofValue(assetId))
-            .build();
-
-        delete.run(TestsUtils.mockRunContext(this.runContextFactory, delete, Map.of()));
-
-        assertThat(kestraTestDataUtils.assetExists(Asset.normalizeId(assetId))).isFalse();
     }
 }
