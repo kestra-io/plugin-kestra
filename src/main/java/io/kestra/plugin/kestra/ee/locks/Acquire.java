@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
+import io.kestra.core.models.assets.Asset;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.Output;
 import io.kestra.core.models.tasks.RunnableTask;
@@ -91,7 +92,7 @@ public class Acquire extends AbstractKestraTask implements RunnableTask<Acquire.
             .taskRunId(runContext.render("{{ taskrun.id }}"));
         runContext.render(ttl).as(Duration.class).ifPresent(t -> request.ttl(t.toString()));
 
-        AssetsControllerApiAssetLock lock = kestraClient.assets().lockAsset(rAssetId, tenant, request);
+        AssetsControllerApiAssetLock lock = kestraClient.assets().lockAsset(Asset.normalizeId(rAssetId), tenant, request);
 
         OffsetDateTime lockedUntil = lock.getLockedUntil();
         return AcquireOutput.builder()

@@ -163,4 +163,14 @@ class AcquireTest extends AbstractKestraEeContainerTest {
         )
             .isInstanceOf(ApiException.class);
     }
+
+    @Test
+    void shouldAcquireALockGivenAnIdWithSlashes() throws Exception {
+        String assetId = "arn:aws:ec2:eu-west-1:123456789012:instance/i-" + IdUtils.create().toLowerCase();
+        kestraTestDataUtils.createAsset(assetId, "TABLE");
+
+        Acquire.AcquireOutput output = acquire(assetId);
+
+        assertThat(output.getOwnerType()).isEqualTo("EXECUTION");
+    }
 }

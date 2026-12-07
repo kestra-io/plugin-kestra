@@ -4,6 +4,7 @@ import io.kestra.core.exceptions.KestraRuntimeException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
+import io.kestra.core.models.assets.Asset;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.models.tasks.VoidOutput;
@@ -83,7 +84,7 @@ public class Delete extends AbstractKestraTask implements RunnableTask<VoidOutpu
         var rFailIfNotExists = runContext.render(failIfNotExists).as(Boolean.class).orElse(true);
 
         try {
-            kestraClient.assets().deleteAsset(rAssetId, rTenant);
+            kestraClient.assets().deleteAsset(Asset.normalizeId(rAssetId), rTenant);
         } catch (ApiException e) {
             if (e.getCode() != 404) {
                 throw FailedAssetCall.error("delete", rAssetId, e);

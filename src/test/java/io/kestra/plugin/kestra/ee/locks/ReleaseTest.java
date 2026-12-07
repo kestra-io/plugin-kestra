@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import io.kestra.core.context.TestRunContextFactory;
 import io.kestra.core.junit.annotations.KestraTest;
+import io.kestra.core.models.assets.Asset;
 import io.kestra.core.models.executions.Execution;
 import io.kestra.core.models.executions.TaskRun;
 import io.kestra.core.models.flows.Flow;
@@ -120,7 +121,16 @@ class ReleaseTest extends AbstractKestraEeContainerTest {
 
     @Test
     void shouldReleaseOwnExecutionLock() throws Exception {
-        String assetId = IdUtils.create().toLowerCase();
+        assertReleasesOwnExecutionLock(IdUtils.create().toLowerCase());
+    }
+
+    @Test
+    void shouldReleaseOwnExecutionLockGivenAnIdWithSlashes() throws Exception {
+        assertReleasesOwnExecutionLock("arn:aws:ec2:eu-west-1:123456789012:instance/i-" + IdUtils.create().toLowerCase());
+    }
+
+    private void assertReleasesOwnExecutionLock(String assetId) throws Exception {
+        String storedId = Asset.normalizeId(assetId);
         kestraTestDataUtils.createAsset(assetId, "TABLE");
 
         Release release = Release.builder()
@@ -141,14 +151,14 @@ class ReleaseTest extends AbstractKestraEeContainerTest {
         String executionId = runContext.render("{{ execution.id }}");
 
         kestraTestDataUtils.getKestraClient().assets().lockAsset(
-            assetId, TENANT_ID,
+            storedId, TENANT_ID,
             new AssetsControllerAssetLockRequest().ttl("PT5M").executionId(executionId)
         );
 
         assertThatCode(() -> release.run(runContext)).doesNotThrowAnyException();
 
         AssetsControllerApiAssetLock relock = kestraTestDataUtils.getKestraClient().assets()
-            .lockAsset(assetId, TENANT_ID, new AssetsControllerAssetLockRequest().ttl("PT5M"));
+            .lockAsset(storedId, TENANT_ID, new AssetsControllerAssetLockRequest().ttl("PT5M"));
         assertThat(relock).isNotNull();
     }
 }

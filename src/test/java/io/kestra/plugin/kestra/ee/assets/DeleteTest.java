@@ -12,6 +12,7 @@ import org.slf4j.event.Level;
 import io.kestra.core.context.TestRunContextFactory;
 import io.kestra.core.exceptions.KestraRuntimeException;
 import io.kestra.core.junit.annotations.KestraTest;
+import io.kestra.core.models.assets.Asset;
 import io.kestra.core.models.executions.LogEntry;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.queues.DispatchQueueInterface;
@@ -172,6 +173,18 @@ class DeleteTest extends AbstractKestraEeContainerTest {
             .cause()
             .isInstanceOf(ApiException.class)
             .satisfies(cause -> assertThat(((ApiException) cause).getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode()));
+    }
+
+    @Test
+    void shouldDeleteAnAssetGivenAnIdWithSlashes() throws Exception {
+        String assetId = "arn:aws:ec2:eu-west-1:123456789012:instance/i-" + IdUtils.create().toLowerCase();
+        kestraTestDataUtils.createAsset(assetId, "MY_ASSET_TYPE");
+        var delete = deleteTask(assetId).build();
+
+        delete.run(TestsUtils.mockRunContext(runContextFactory, delete, Map.of()));
+
+        ApiException apiException = Assertions.assertThrows(ApiException.class, () -> kestraTestDataUtils.getAsset(Asset.normalizeId(assetId)));
+        assertThat(apiException.getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
     }
 
     private Delete.DeleteBuilder<?, ?> deleteTask(String assetId) {
