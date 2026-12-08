@@ -9,8 +9,10 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 
 import io.kestra.core.junit.annotations.KestraTest;
+import io.kestra.core.models.flows.FlowScope;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.common.FetchOutput;
+import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.plugin.kestra.AbstractKestraOssContainerTest;
@@ -49,7 +51,7 @@ public class QueryTest extends AbstractKestraOssContainerTest {
             .tenantId(Property.ofValue(TENANT_ID))
             .namespace(Property.ofValue(NAMESPACE))
             .size(Property.ofValue(10))
-            .fetchType(Property.ofValue(io.kestra.core.models.tasks.common.FetchType.FETCH))
+            .fetchType(Property.ofValue(FetchType.FETCH))
             .build();
 
         FetchOutput output = searchTask.run(runContext);
@@ -80,7 +82,7 @@ public class QueryTest extends AbstractKestraOssContainerTest {
             .namespace(Property.ofValue(NAMESPACE))
             .labels(Property.ofValue(Map.of("key", "value")))
             .size(Property.ofValue(10))
-            .fetchType(Property.ofValue(io.kestra.core.models.tasks.common.FetchType.FETCH))
+            .fetchType(Property.ofValue(FetchType.FETCH))
             .build();
 
         FetchOutput matchingOutput = matchingLabel.run(runContext);
@@ -117,7 +119,7 @@ public class QueryTest extends AbstractKestraOssContainerTest {
             .namespace(Property.ofValue(NAMESPACE))
             .flowId(Property.ofValue(flow.getId()))
             .size(Property.ofValue(10))
-            .fetchType(Property.ofValue(io.kestra.core.models.tasks.common.FetchType.FETCH))
+            .fetchType(Property.ofValue(FetchType.FETCH))
             .build();
 
         FetchOutput inTimeRange = base.toBuilder().timeRange(Property.ofValue(Duration.ofHours(1))).build().run(runContext);
@@ -152,7 +154,7 @@ public class QueryTest extends AbstractKestraOssContainerTest {
             .namespace(Property.ofValue(namespace))
             .flowId(Property.ofValue(flow.getId()))
             .size(Property.ofValue(2))
-            .fetchType(Property.ofValue(io.kestra.core.models.tasks.common.FetchType.FETCH))
+            .fetchType(Property.ofValue(FetchType.FETCH))
             .build();
 
         FetchOutput allPagesOutput = allPages.run(runContext);
@@ -187,7 +189,7 @@ public class QueryTest extends AbstractKestraOssContainerTest {
             .tenantId(Property.ofValue(TENANT_ID))
             .namespace(Property.ofValue(namespace))
             .size(Property.ofValue(10))
-            .fetchType(Property.ofValue(io.kestra.core.models.tasks.common.FetchType.FETCH))
+            .fetchType(Property.ofValue(FetchType.FETCH))
             .build();
 
         Awaitility.await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
@@ -201,5 +203,31 @@ public class QueryTest extends AbstractKestraOssContainerTest {
             .run(runContext);
 
         assertThat(output.getSize(), is(2L));
+    }
+
+    @Test
+    public void shouldSearchExecutionsInAnyOfSeveralFlowScopes() throws Exception {
+        var runContext = runContextFactory.of();
+
+        var namespace = "%s.scopes".formatted(NAMESPACE);
+        var flow = kestraTestDataUtils.createRandomizedFlow(namespace);
+        kestraTestDataUtils.createRandomizedExecution(flow.getId(), namespace);
+
+        var task = Query.builder()
+            .kestraUrl(Property.ofValue(KESTRA_URL))
+            .auth(
+                AbstractKestraTask.Auth.builder()
+                    .username(Property.ofValue(USERNAME))
+                    .password(Property.ofValue(PASSWORD))
+                    .build()
+            )
+            .tenantId(Property.ofValue(TENANT_ID))
+            .namespace(Property.ofValue(namespace))
+            .flowScopes(Property.ofValue(List.of(FlowScope.USER, FlowScope.SYSTEM)))
+            .size(Property.ofValue(10))
+            .fetchType(Property.ofValue(FetchType.FETCH))
+            .build();
+
+        Awaitility.await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(task.run(runContext).getSize(), is(1L)));
     }
 }

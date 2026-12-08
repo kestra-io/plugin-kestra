@@ -107,15 +107,13 @@ public class Count extends AbstractKestraTask implements RunnableTask<Count.Outp
         String rTenantId = runContext.render(this.tenantId).as(String.class).orElse(runContext.flowInfo().tenantId());
 
         List<String> rNamespaces = runContext.render(this.namespaces).asList(String.class);
-        if (rNamespaces != null) {
-            for (String namespace : rNamespaces) {
-                filters.add(
-                    new QueryFilter()
-                        .field(QueryFilterField.NAMESPACE)
-                        .operation(QueryFilterOp.EQUALS)
-                        .value(namespace)
-                );
-            }
+        if (rNamespaces != null && !rNamespaces.isEmpty()) {
+            filters.add(
+                new QueryFilter()
+                    .field(QueryFilterField.NAMESPACE)
+                    .operation(QueryFilterOp.IN)
+                    .value(rNamespaces)
+            );
         }
 
         String rFlowId = runContext.render(this.flowId).as(String.class).orElse(null);
