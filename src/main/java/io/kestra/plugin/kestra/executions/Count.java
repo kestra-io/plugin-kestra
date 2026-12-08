@@ -107,15 +107,13 @@ public class Count extends AbstractKestraTask implements RunnableTask<Count.Outp
         String rTenantId = runContext.render(this.tenantId).as(String.class).orElse(runContext.flowInfo().tenantId());
 
         List<String> rNamespaces = runContext.render(this.namespaces).asList(String.class);
-        if (rNamespaces != null) {
-            for (String namespace : rNamespaces) {
-                filters.add(
-                    new QueryFilter()
-                        .field(QueryFilterField.NAMESPACE)
-                        .operation(QueryFilterOp.EQUALS)
-                        .value(namespace)
-                );
-            }
+        if (rNamespaces != null && !rNamespaces.isEmpty()) {
+            filters.add(
+                new QueryFilter()
+                    .field(QueryFilterField.NAMESPACE)
+                    .operation(QueryFilterOp.IN)
+                    .value(rNamespaces)
+            );
         }
 
         String rFlowId = runContext.render(this.flowId).as(String.class).orElse(null);
@@ -130,15 +128,13 @@ public class Count extends AbstractKestraTask implements RunnableTask<Count.Outp
         }
 
         List<StateType> rStates = runContext.render(this.states).asList(StateType.class);
-        if (rStates != null) {
-            for (StateType state : rStates) {
-                filters.add(
-                    new QueryFilter()
-                        .field(QueryFilterField.STATE)
-                        .operation(QueryFilterOp.EQUALS)
-                        .value(state)
-                );
-            }
+        if (rStates != null && !rStates.isEmpty()) {
+            filters.add(
+                new QueryFilter()
+                    .field(QueryFilterField.STATE)
+                    .operation(QueryFilterOp.IN)
+                    .value(rStates)
+            );
         }
 
         var rStartDate = runContext.render(this.startDate).as(String.class).map(ZonedDateTime::parse).map(ZonedDateTime::toInstant).orElse(null);
