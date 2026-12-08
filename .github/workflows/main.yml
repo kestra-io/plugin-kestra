@@ -41,6 +41,7 @@ permissions:
   actions: read
   pull-requests: write
   packages: read
+  id-token: write
 
 # Serializes next/* runs per branch so two close pushes can't publish their snapshots out of order; other refs keep one group per run.
 concurrency:
