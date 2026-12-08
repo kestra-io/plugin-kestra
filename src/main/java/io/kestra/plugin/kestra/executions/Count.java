@@ -130,15 +130,13 @@ public class Count extends AbstractKestraTask implements RunnableTask<Count.Outp
         }
 
         List<StateType> rStates = runContext.render(this.states).asList(StateType.class);
-        if (rStates != null) {
-            for (StateType state : rStates) {
-                filters.add(
-                    new QueryFilter()
-                        .field(QueryFilterField.STATE)
-                        .operation(QueryFilterOp.EQUALS)
-                        .value(state)
-                );
-            }
+        if (rStates != null && !rStates.isEmpty()) {
+            filters.add(
+                new QueryFilter()
+                    .field(QueryFilterField.STATE)
+                    .operation(QueryFilterOp.IN)
+                    .value(rStates)
+            );
         }
 
         var rStartDate = runContext.render(this.startDate).as(String.class).map(ZonedDateTime::parse).map(ZonedDateTime::toInstant).orElse(null);

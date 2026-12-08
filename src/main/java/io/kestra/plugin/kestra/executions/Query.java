@@ -243,27 +243,21 @@ public class Query extends AbstractKestraTask implements RunnableTask<FetchOutpu
         );
 
         if (rFlowScopes != null && !rFlowScopes.isEmpty()) {
-            rFlowScopes.forEach(flowScope ->
-            {
-                filters.add(
-                    new QueryFilter()
-                        .field(QueryFilterField.SCOPE)
-                        .operation(QueryFilterOp.EQUALS)
-                        .value(flowScope)
-                );
-            });
+            filters.add(
+                new QueryFilter()
+                    .field(QueryFilterField.SCOPE)
+                    .operation(QueryFilterOp.IN)
+                    .value(rFlowScopes)
+            );
         }
 
         if (rState != null && !rState.isEmpty()) {
-            rState.forEach(state ->
-            {
-                filters.add(
-                    new QueryFilter()
-                        .field(QueryFilterField.STATE)
-                        .operation(QueryFilterOp.EQUALS)
-                        .value(state)
-                );
-            });
+            filters.add(
+                new QueryFilter()
+                    .field(QueryFilterField.STATE)
+                    .operation(QueryFilterOp.IN)
+                    .value(rState)
+            );
         }
 
         if (rLabels != null && !rLabels.isEmpty()) {
