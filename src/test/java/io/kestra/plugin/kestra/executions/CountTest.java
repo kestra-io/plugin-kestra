@@ -3,6 +3,7 @@ package io.kestra.plugin.kestra.executions;
 import java.time.Duration;
 import java.util.List;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 
 import io.kestra.core.junit.annotations.KestraTest;
@@ -69,5 +70,32 @@ class CountTest extends AbstractKestraOssContainerTest {
         assertThat(output, is(notNullValue()));
         assertThat(output.getCount(), is(notNullValue()));
         assertThat(output.getCount(), greaterThanOrEqualTo(1L));
+    }
+
+    @Test
+    void shouldCountExecutionsInAnyOfSeveralNamespacesAndStates() throws Exception {
+        var runContext = runContextFactory.of();
+
+        var successNamespace = "%s.success".formatted(NAMESPACE);
+        var pausedNamespace = "%s.paused".formatted(NAMESPACE);
+        var successFlow = kestraTestDataUtils.createRandomizedFlow(successNamespace);
+        var pausedFlow = kestraTestDataUtils.createRandomizedPauseFlow(pausedNamespace);
+        kestraTestDataUtils.createRandomizedExecution(successFlow.getId(), successNamespace);
+        kestraTestDataUtils.createRandomizedExecution(pausedFlow.getId(), pausedNamespace);
+
+        var task = Count.builder()
+            .kestraUrl(Property.ofValue(KESTRA_URL))
+            .auth(
+                AbstractKestraTask.Auth.builder()
+                    .username(Property.ofValue(USERNAME))
+                    .password(Property.ofValue(PASSWORD))
+                    .build()
+            )
+            .tenantId(Property.ofValue(TENANT_ID))
+            .namespaces(Property.ofValue(List.of(successNamespace, pausedNamespace)))
+            .states(Property.ofValue(List.of(StateType.SUCCESS, StateType.PAUSED)))
+            .build();
+
+        Awaitility.await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(task.run(runContext).getCount(), is(2L)));
     }
 }
