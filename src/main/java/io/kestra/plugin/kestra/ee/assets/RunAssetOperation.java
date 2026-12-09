@@ -31,7 +31,8 @@ import lombok.experimental.SuperBuilder;
         Starts an operation a flow offers on the asset, as its page does: a new execution of that flow's revision, with the inputs of the execution that offered it.
         Requires ASSET UPDATE on the asset's namespace, ASSET DELETE too for a destructive operation such as `destroy`, and FLOW EXECUTE on the flow's namespace. Enterprise Edition only.
         The operation runs with the credentials of this task's `auth`, so its audit trail names that account rather than the person who started the flow.
-        To check a deployment on a schedule, set the schedule on the deployment page or with the `driftCheck` property of its Deploy task instead: Kestra then runs the check itself."""
+        To check a deployment on a schedule, set the schedule on the deployment page or with the `driftCheck` property of its Deploy task instead: Kestra then runs the check itself.
+        The task calls the Kestra API from the worker. Its default URL is usually the server's public one, which a worker behind a remapped port, a reverse proxy or an ingress may not reach: set `kestraUrl` to an address the worker reaches."""
 )
 @Plugin(
     examples = {
@@ -52,6 +53,27 @@ import lombok.experimental.SuperBuilder;
                     type: io.kestra.plugin.kestra.ee.assets.RunAssetOperation
                     assetId: gpdemo
                     operation: drift-check
+                """
+        ),
+        @Example(
+            title = "Destroy each deployment of a namespace once its lease has expired, calling the API at an address the worker reaches.",
+            full = true,
+            code = """
+                id: ttl_expired_namespace_company.infra
+                namespace: system
+
+                triggers:
+                  - id: expired
+                    type: io.kestra.plugin.ee.assets.TtlTrigger
+                    on: EXPIRED
+                    namespace: company.infra
+
+                tasks:
+                  - id: destroy
+                    type: io.kestra.plugin.kestra.ee.assets.RunAssetOperation
+                    kestraUrl: http://kestra:8080
+                    assetId: "{{ trigger.asset.id }}"
+                    operation: destroy
                 """
         ),
         @Example(
