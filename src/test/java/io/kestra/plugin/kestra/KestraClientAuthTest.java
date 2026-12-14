@@ -99,6 +99,17 @@ class KestraClientAuthTest {
     }
 
     @Test
+    void shouldFailToResolveATriggerConnectionWhenNoDefaultCredentialsExist() {
+        ScheduleMonitor trigger = ScheduleMonitor.builder()
+            .kestraUrl(Property.ofValue("http://localhost:8080"))
+            .build();
+
+        var e = assertThrows(IllegalArgumentException.class, () -> trigger.resolveConnection(runContextFactory.of()));
+
+        assertThat(e.getMessage(), is(NO_CREDENTIALS_MESSAGE));
+    }
+
+    @Test
     void shouldSendNoAuthorizationHeaderForATriggerClientWhenAutoIsDisabledWithoutCredentials() throws Exception {
         ScheduleMonitor trigger = ScheduleMonitor.builder()
             .kestraUrl(Property.ofValue("http://localhost:8080"))
