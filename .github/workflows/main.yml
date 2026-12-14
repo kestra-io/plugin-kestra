@@ -70,6 +70,7 @@ jobs:
     with:
       skip-test: ${{ github.event.inputs.skip-test == 'true' }}
       kestra-version: ${{ github.event.inputs.kestra-version != '' && github.event.inputs.kestra-version || needs.detect-version.outputs.kestra-version }}
+      test-secrets: KESTRA_EE_UNIT_TEST_LICENSE_FILE
     secrets: inherit
 
   publish-snapshot:
