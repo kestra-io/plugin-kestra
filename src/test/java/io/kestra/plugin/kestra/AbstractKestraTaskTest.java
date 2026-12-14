@@ -13,6 +13,7 @@ import io.kestra.plugin.kestra.namespaces.List;
 import jakarta.inject.Inject;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -108,6 +109,17 @@ public class AbstractKestraTaskTest extends AbstractKestraOssContainerTest {
         List task = List.builder().build();
 
         assertThat(task.resolveKestraUrl(runContext), is("http://localhost:8080"));
+    }
+
+    @Test
+    @io.micronaut.context.annotation.Property(name = "kestra.tasks.sdk.authentication.url", value = "https://sdk-default.example.com")
+    public void kestraClientShouldFailWhenTheDefaultCredentialsCarryOnlyAUrl() {
+        RunContext runContext = runContextInitializer.forExecutor((DefaultRunContext) runContextFactory.of());
+        List task = List.builder().build();
+
+        var exception = assertThrows(IllegalArgumentException.class, () -> task.kestraClient(runContext));
+
+        assertThat(exception.getMessage(), containsString("No Kestra API credentials found for this task."));
     }
 
     @Test

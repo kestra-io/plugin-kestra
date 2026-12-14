@@ -16,6 +16,11 @@ import jakarta.annotation.Nullable;
  * authentication at all, is reported as {@link Optional#empty()} rather than propagated as a null.
  */
 final class DefaultAuthSupplier implements Supplier<Optional<SDK.Auth>> {
+    static final String NO_CREDENTIALS_MESSAGE = "No Kestra API credentials found for this task. Set the `auth` property of the task, "
+        + "or set default SDK credentials on the namespace or the tenant (Enterprise Edition) or with the `kestra.tasks.sdk.authentication` "
+        + "configuration properties. To call a Kestra API that requires no authentication, set `auth.auto` to false. "
+        + "See https://kestra.io/docs/configuration/sdk-credentials";
+
     private final SDK sdk;
     private Optional<SDK.Auth> resolved;
 
