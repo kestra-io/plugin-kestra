@@ -58,6 +58,27 @@ import lombok.experimental.SuperBuilder;
                     namespace: dev.flows
                     tenantId: myorganization
                 """
+        ),
+        @Example(
+            title = "List flows through an HTTP proxy that requires Basic authentication",
+            full = true,
+            code = """
+                id: list_flows_through_proxy
+                namespace: company.team.admin
+
+                tasks:
+                  - id: list_flows
+                    type: io.kestra.plugin.kestra.flows.List
+                    kestraUrl: https://my-ee-instance.io
+                    auth:
+                      username: admin@kestra.io
+                      password: "{{ secret('KESTRA_PASSWORD') }}"
+                    proxy:
+                      address: proxy.example.com
+                      port: 3128
+                      username: "{{ secret('PROXY_USERNAME') }}"
+                      password: "{{ secret('PROXY_PASSWORD') }}"
+                """
         )
     }
 )
