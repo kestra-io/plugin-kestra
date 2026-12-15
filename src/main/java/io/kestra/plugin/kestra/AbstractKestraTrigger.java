@@ -45,7 +45,7 @@ public abstract class AbstractKestraTrigger extends AbstractTrigger {
     @Schema(
         title = "Proxy for calls to the Kestra API",
         description = """
-            HTTP proxy used to reach the Kestra API, with optional Basic authentication (`username` and `password`, set together). Only HTTP proxies are supported: `type: SOCKS` is rejected, and `type` can be left out. Requires `address` and `port`. When unset, no proxy is used and the JVM proxy properties are ignored."""
+            HTTP proxy used to reach the Kestra API, with optional Basic authentication (`username` and `password`, set together). Only HTTP proxies are supported: `type: SOCKS` is rejected, and `type` can be left out. Requires `address` and `port`. When unset, no proxy is used, except that `ScheduleMonitor` follows the JVM proxy properties when the server sets `kestra.tasks.http.use-system-proxy: true`."""
     )
     @PluginProperty(group = "connection")
     private ProxyConfiguration proxy;
