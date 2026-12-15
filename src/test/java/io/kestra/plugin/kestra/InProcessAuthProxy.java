@@ -45,6 +45,9 @@ final class InProcessAuthProxy implements AutoCloseable {
             targetAuthorizations.add(authorization == null ? "" : authorization);
             var body = targetBody.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
+            if (targetStatus >= 300 && targetStatus < 400) {
+                exchange.getResponseHeaders().add("Location", "http://127.0.0.1:1/elsewhere");
+            }
             exchange.sendResponseHeaders(targetStatus, body.length);
             exchange.getResponseBody().write(body);
             exchange.close();

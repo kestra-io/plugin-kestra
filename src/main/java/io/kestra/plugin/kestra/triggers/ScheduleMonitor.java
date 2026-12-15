@@ -15,6 +15,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.kestra.core.http.HttpRequest;
+import io.kestra.core.http.HttpResponse;
 import io.kestra.core.http.client.HttpClient;
 import io.kestra.core.http.client.HttpClientException;
 import io.kestra.core.http.client.HttpClientResponseException;
@@ -262,14 +263,22 @@ public class ScheduleMonitor extends AbstractKestraTrigger implements TriggerOut
 
     private static String search(HttpClient httpClient, HttpRequest request) throws Exception {
         try {
-            return httpClient.request(request, String.class).getBody();
+            var response = httpClient.request(request, String.class);
+            // Redirects are not followed, so a 3xx comes back as a normal response
+            if (response.getStatus().getCode() < 200 || response.getStatus().getCode() >= 300) {
+                throw searchFailed(response);
+            }
+            return response.getBody();
         } catch (HttpClientResponseException e) {
-            var response = e.getResponse();
-            var body = response.getBody() instanceof byte[] bytes ? new String(bytes, StandardCharsets.UTF_8) : String.valueOf(response.getBody());
-            throw new IllegalStateException("Triggers search returned HTTP " + response.getStatus().getCode() + ": " + body);
+            throw searchFailed(e.getResponse());
         } catch (HttpClientException e) {
             throw new IllegalStateException("Triggers search failed: " + e.getMessage(), e);
         }
+    }
+
+    private static IllegalStateException searchFailed(HttpResponse<?> response) {
+        var body = response.getBody() instanceof byte[] bytes ? new String(bytes, StandardCharsets.UTF_8) : String.valueOf(response.getBody());
+        return new IllegalStateException("Triggers search returned HTTP " + response.getStatus().getCode() + ": " + body);
     }
 
     private static String encode(String value) {

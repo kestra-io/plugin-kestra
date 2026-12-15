@@ -177,6 +177,15 @@ class KestraProxyTest {
     }
 
     @Test
+    void scheduleMonitorShouldReportARedirectAsAnErrorStatus() throws Exception {
+        try (var proxy = new InProcessAuthProxy(PROXY_USER, PROXY_PASSWORD, 302, "moved elsewhere")) {
+            var error = assertThrows(IllegalStateException.class, () -> monitor(proxy(proxy.port(), PROXY_PASSWORD)).runChecks(runContextFactory.of()));
+
+            assertThat(error.getMessage(), containsString("Triggers search returned HTTP 302: moved elsewhere"));
+        }
+    }
+
+    @Test
     void shouldRejectASocksProxy() {
         var configuration = proxy(1080).type(Property.ofValue(Proxy.Type.SOCKS)).build();
 
