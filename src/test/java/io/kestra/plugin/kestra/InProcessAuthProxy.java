@@ -3,6 +3,7 @@ package io.kestra.plugin.kestra;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -31,6 +32,10 @@ final class InProcessAuthProxy implements AutoCloseable {
     private final List<String> targetAuthorizations = new CopyOnWriteArrayList<>();
 
     InProcessAuthProxy(String username, String password, String targetBody) throws IOException {
+        this(username, password, 200, targetBody);
+    }
+
+    InProcessAuthProxy(String username, String password, int targetStatus, String targetBody) throws IOException {
         this.expectedAuthorization = "Basic " + Base64.getEncoder().encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8));
 
         target = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -40,7 +45,7 @@ final class InProcessAuthProxy implements AutoCloseable {
             targetAuthorizations.add(authorization == null ? "" : authorization);
             var body = targetBody.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, body.length);
+            exchange.sendResponseHeaders(targetStatus, body.length);
             exchange.getResponseBody().write(body);
             exchange.close();
         });
@@ -115,7 +120,7 @@ final class InProcessAuthProxy implements AutoCloseable {
         }
     }
 
-    private void forward(String method, URI uri, String[] requestLines, java.io.OutputStream clientOut) throws IOException {
+    private void forward(String method, URI uri, String[] requestLines, OutputStream clientOut) throws IOException {
         var path = uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
         if (uri.getRawQuery() != null) {
             path += "?" + uri.getRawQuery();

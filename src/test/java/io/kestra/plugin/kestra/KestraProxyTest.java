@@ -10,6 +10,7 @@ import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContextFactory;
+import io.kestra.core.utils.IdUtils;
 import io.kestra.plugin.kestra.flows.List;
 import io.kestra.plugin.kestra.triggers.ScheduleMonitor;
 
@@ -51,7 +52,7 @@ class KestraProxyTest {
 
     private static List task(ProxyConfiguration proxy) {
         return List.builder()
-            .id("list")
+            .id(IdUtils.create())
             .type(List.class.getName())
             .kestraUrl(Property.ofValue(UNREACHABLE_KESTRA))
             .tenantId(Property.ofValue("main"))
@@ -63,7 +64,7 @@ class KestraProxyTest {
 
     private static ScheduleMonitor monitor(ProxyConfiguration proxy) {
         return ScheduleMonitor.builder()
-            .id("monitor")
+            .id(IdUtils.create())
             .type(ScheduleMonitor.class.getName())
             .kestraUrl(Property.ofValue(UNREACHABLE_KESTRA))
             .tenantId(Property.ofValue("main"))
@@ -115,6 +116,7 @@ class KestraProxyTest {
             var messages = chainedMessages(error);
             assertThat(messages, containsString("407"));
             assertThat(messages, not(containsString("wrong-pw-value")));
+            assertThat(proxy.challenges(), greaterThanOrEqualTo(1));
             assertThat(proxy.forwarded(), is(0));
         }
     }
@@ -150,7 +152,27 @@ class KestraProxyTest {
             var messages = chainedMessages(error);
             assertThat(messages, containsString("407"));
             assertThat(messages, not(containsString("wrong-pw-value")));
+            assertThat(proxy.challenges(), greaterThanOrEqualTo(1));
             assertThat(proxy.forwarded(), is(0));
+        }
+    }
+
+    @Test
+    void triggerSdkClientShouldReachKestraThroughAnAuthenticatingProxy() throws Exception {
+        try (var proxy = new InProcessAuthProxy(PROXY_USER, PROXY_PASSWORD, "[]")) {
+            var client = monitor(proxy(proxy.port(), PROXY_PASSWORD)).kestraClient(runContextFactory.of());
+
+            assertThat(client.flows().listFlowsByNamespace("company.team", "main").size(), is(0));
+            assertThat(proxy.forwarded(), greaterThanOrEqualTo(1));
+        }
+    }
+
+    @Test
+    void scheduleMonitorShouldReportTheResponseBodyOnAnErrorStatus() throws Exception {
+        try (var proxy = new InProcessAuthProxy(PROXY_USER, PROXY_PASSWORD, 500, "search backend exploded")) {
+            var error = assertThrows(IllegalStateException.class, () -> monitor(proxy(proxy.port(), PROXY_PASSWORD)).runChecks(runContextFactory.of()));
+
+            assertThat(error.getMessage(), containsString("Triggers search returned HTTP 500: search backend exploded"));
         }
     }
 

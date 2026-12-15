@@ -9,10 +9,7 @@ import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.sdk.internal.ProxyConfig;
 
-/**
- * Maps the user-facing {@code proxy} property to what the Kestra SDK and the core HTTP client expect.
- * Error messages never contain the proxy password.
- */
+/** Maps the `proxy` property to the SDK and core HTTP client settings, never exposing the password in errors. */
 final class KestraProxies {
     private KestraProxies() {
     }

@@ -150,6 +150,8 @@ public class ScheduleMonitor extends AbstractKestraTrigger implements TriggerOut
         var authHeader = connection.authorizationHeader();
         var httpConfiguration = HttpConfiguration.builder();
         resolveHttpProxy(runContext).ifPresent(httpConfiguration::proxy);
+        // The JDK client did not follow redirects; keep it that way so the Authorization header never leaves the Kestra host
+        httpConfiguration.followRedirects(Property.ofValue(false));
 
         var tenantId = runContext.render(this.tenantId).as(String.class).orElse(runContext.flowInfo().tenantId());
         var rNamespace = runContext.render(namespace).as(String.class).orElse(null);
@@ -263,7 +265,8 @@ public class ScheduleMonitor extends AbstractKestraTrigger implements TriggerOut
             return httpClient.request(request, String.class).getBody();
         } catch (HttpClientResponseException e) {
             var response = e.getResponse();
-            throw new IllegalStateException("Triggers search returned HTTP " + response.getStatus().getCode() + ": " + response.getBody());
+            var body = response.getBody() instanceof byte[] bytes ? new String(bytes, StandardCharsets.UTF_8) : String.valueOf(response.getBody());
+            throw new IllegalStateException("Triggers search returned HTTP " + response.getStatus().getCode() + ": " + body);
         } catch (HttpClientException e) {
             throw new IllegalStateException("Triggers search failed: " + e.getMessage(), e);
         }
