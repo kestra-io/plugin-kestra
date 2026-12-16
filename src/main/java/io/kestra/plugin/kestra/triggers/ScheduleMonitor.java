@@ -2,9 +2,6 @@ package io.kestra.plugin.kestra.triggers;
 
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +14,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.kestra.core.http.HttpRequest;
+import io.kestra.core.http.HttpResponse;
+import io.kestra.core.http.client.HttpClient;
+import io.kestra.core.http.client.HttpClientException;
+import io.kestra.core.http.client.HttpClientResponseException;
+import io.kestra.core.http.client.configurations.HttpConfiguration;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -63,6 +66,33 @@ import lombok.experimental.SuperBuilder;
                     auth:
                       username: "{{ secret('KESTRA_USERNAME') }}" # Pass your Kestra username as a secret
                       password: "{{ secret('KESTRA_PASSWORD') }}" # Pass your Kestra password as secret
+                    interval: PT2M
+                """
+        ),
+        @Example(
+            title = "Reach Kestra through an HTTP proxy that requires Basic authentication",
+            full = true,
+            code = """
+                id: detect_schedule_triggers_through_proxy
+                namespace: company.team
+
+                tasks:
+                  - id: hello
+                    type: io.kestra.plugin.core.log.Log
+                    message: "{{ trigger.data.size }} triggers detected"
+
+                triggers:
+                  - id: stuck_schedules
+                    type: io.kestra.plugin.kestra.triggers.ScheduleMonitor
+                    kestraUrl: https://kestra.example.com
+                    auth:
+                      username: "{{ secret('KESTRA_USERNAME') }}"
+                      password: "{{ secret('KESTRA_PASSWORD') }}"
+                    proxy:
+                      address: proxy.example.com
+                      port: 3128
+                      username: "{{ secret('PROXY_USERNAME') }}"
+                      password: "{{ secret('PROXY_PASSWORD') }}"
                     interval: PT2M
                 """
         )
@@ -119,7 +149,10 @@ public class ScheduleMonitor extends AbstractKestraTrigger implements TriggerOut
         var connection = resolveConnection(runContext);
         var baseUrl = connection.baseUrl();
         var authHeader = connection.authorizationHeader();
-        var httpClient = HttpClient.newHttpClient();
+        var httpConfiguration = HttpConfiguration.builder();
+        resolveHttpProxy(runContext).ifPresent(httpConfiguration::proxy);
+        // The JDK client did not follow redirects; keep it that way so the Authorization header never leaves the Kestra host
+        httpConfiguration.followRedirects(Property.ofValue(false));
 
         var tenantId = runContext.render(this.tenantId).as(String.class).orElse(runContext.flowInfo().tenantId());
         var rNamespace = runContext.render(namespace).as(String.class).orElse(null);
@@ -144,90 +177,112 @@ public class ScheduleMonitor extends AbstractKestraTrigger implements TriggerOut
         int size = 100;
         long total = Long.MAX_VALUE;
 
-        while ((long) (page - 1) * size < total) {
-            var url = baseUrl + "/api/v1/" + tenantId + "/triggers/search?page=" + page + "&size=" + size + filterParams;
-            var requestBuilder = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .GET();
+        try (var httpClient = HttpClient.builder().runContext(runContext).configuration(httpConfiguration.build()).build()) {
+            while ((long) (page - 1) * size < total) {
+                var url = baseUrl + "/api/v1/" + tenantId + "/triggers/search?page=" + page + "&size=" + size + filterParams;
+                var requestBuilder = HttpRequest.builder()
+                    .uri(URI.create(url))
+                    .method("GET");
 
-            if (authHeader != null) {
-                requestBuilder.header("Authorization", authHeader);
-            }
-
-            var response = httpClient.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException("Triggers search returned HTTP " + response.statusCode() + ": " + response.body());
-            }
-
-            var searchResponse = MAPPER.readValue(response.body(), TriggerSearchResponse.class);
-
-            total = searchResponse.total;
-            var results = searchResponse.results;
-
-            if (results == null || results.isEmpty()) {
-                break;
-            }
-
-            for (var entry : results) {
-                if (entry.trigger == null || !Schedule.class.getName().equals(entry.trigger.type)) {
-                    continue;
+                if (authHeader != null) {
+                    requestBuilder.addHeader("Authorization", authHeader);
                 }
 
-                var state = entry.state;
-                if (state == null) {
-                    continue;
+                var body = search(httpClient, requestBuilder.build());
+
+                var searchResponse = MAPPER.readValue(body, TriggerSearchResponse.class);
+
+                total = searchResponse.total;
+                var results = searchResponse.results;
+
+                if (results == null || results.isEmpty()) {
+                    break;
                 }
 
-                // v1.3: disabled flag is only on the trigger definition; v2.0 also surfaces it on state
-                var isDisabled = Boolean.TRUE.equals(entry.trigger.disabled) || Boolean.TRUE.equals(state.disabled);
-
-                var now = Instant.now();
-                var lastExec = state.evaluatedAt != null ? Instant.parse(state.evaluatedAt) : null;
-                var nextExec = state.nextEvaluationDate != null ? Instant.parse(state.nextEvaluationDate) : null;
-
-                var info = TriggerInfo.builder()
-                    .namespace(state.namespace)
-                    .flowId(state.flowId)
-                    .triggerId(state.triggerId)
-                    .lastExecution(lastExec)
-                    .expectedNext(nextExec)
-                    .build();
-
-                if (isDisabled) {
-                    if (rIncludeDisabled) {
-                        detectedTriggers.add(info);
+                for (var entry : results) {
+                    if (entry.trigger == null || !Schedule.class.getName().equals(entry.trigger.type)) {
+                        continue;
                     }
-                    continue;
-                }
 
-                if (state.backfill != null) {
-                    continue;
-                }
+                    var state = entry.state;
+                    if (state == null) {
+                        continue;
+                    }
 
-                if (rMaxExecutionInterval != null && lastExec != null) {
-                    if (Duration.between(lastExec, now).compareTo(rMaxExecutionInterval) > 0) {
+                    // v1.3: disabled flag is only on the trigger definition; v2.0 also surfaces it on state
+                    var isDisabled = Boolean.TRUE.equals(entry.trigger.disabled) || Boolean.TRUE.equals(state.disabled);
+
+                    var now = Instant.now();
+                    var lastExec = state.evaluatedAt != null ? Instant.parse(state.evaluatedAt) : null;
+                    var nextExec = state.nextEvaluationDate != null ? Instant.parse(state.nextEvaluationDate) : null;
+
+                    var info = TriggerInfo.builder()
+                        .namespace(state.namespace)
+                        .flowId(state.flowId)
+                        .triggerId(state.triggerId)
+                        .lastExecution(lastExec)
+                        .expectedNext(nextExec)
+                        .build();
+
+                    if (isDisabled) {
+                        if (rIncludeDisabled) {
+                            detectedTriggers.add(info);
+                        }
+                        continue;
+                    }
+
+                    if (state.backfill != null) {
+                        continue;
+                    }
+
+                    if (rMaxExecutionInterval != null && lastExec != null) {
+                        if (Duration.between(lastExec, now).compareTo(rMaxExecutionInterval) > 0) {
+                            detectedTriggers.add(info);
+                            continue;
+                        }
+                    }
+
+                    if (nextExec == null) {
                         detectedTriggers.add(info);
                         continue;
                     }
+
+                    if (now.isAfter(nextExec.plus(rAllowedDelay))) {
+                        detectedTriggers.add(info);
+                    }
                 }
 
-                if (nextExec == null) {
-                    detectedTriggers.add(info);
-                    continue;
-                }
-
-                if (now.isAfter(nextExec.plus(rAllowedDelay))) {
-                    detectedTriggers.add(info);
-                }
+                page++;
             }
-
-            page++;
         }
 
         return Output.builder()
             .data(detectedTriggers)
             .build();
+    }
+
+    private static String search(HttpClient httpClient, HttpRequest request) throws Exception {
+        try {
+            var response = httpClient.request(request, String.class);
+            // Redirects are not followed, so a 3xx comes back as a normal response
+            var code = response.getStatus().getCode();
+            if (code < 200 || code >= 300) {
+                throw searchFailed(response);
+            }
+            if (response.getBody() == null || response.getBody().isBlank()) {
+                throw new IllegalStateException("Triggers search returned an empty body (HTTP " + code + "): check that kestraUrl and proxy point to the Kestra API");
+            }
+            return response.getBody();
+        } catch (HttpClientResponseException e) {
+            throw searchFailed(e.getResponse());
+        } catch (HttpClientException e) {
+            throw new IllegalStateException("Triggers search failed: " + e.getMessage(), e);
+        }
+    }
+
+    private static IllegalStateException searchFailed(HttpResponse<?> response) {
+        var body = response.getBody() instanceof byte[] bytes ? new String(bytes, StandardCharsets.UTF_8) : String.valueOf(response.getBody());
+        return new IllegalStateException("Triggers search returned HTTP " + response.getStatus().getCode() + ": " + body);
     }
 
     private static String encode(String value) {

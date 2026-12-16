@@ -5,6 +5,7 @@ import java.util.Base64;
 import java.util.Optional;
 
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.AbstractTrigger;
@@ -41,6 +42,14 @@ public abstract class AbstractKestraTrigger extends AbstractTrigger {
     @PluginProperty(group = "connection")
     private Auth auth;
 
+    @Schema(
+        title = "Proxy for calls to the Kestra API",
+        description = """
+            HTTP proxy used to reach the Kestra API, with optional Basic authentication (`username` and `password`, set together). Only HTTP proxies are supported: `type: SOCKS` is rejected, and `type` can be left out. Requires `address` and `port`. When unset, no proxy is used, except that `ScheduleMonitor` follows the JVM proxy properties when the server sets `kestra.tasks.http.use-system-proxy: true`."""
+    )
+    @PluginProperty(group = "connection")
+    private ProxyConfiguration proxy;
+
     @Schema(title = "Override target tenant", description = "Tenant identifier applied to API calls; defaults to the current execution tenant.")
     @Setter
     @PluginProperty(group = "connection")
@@ -50,6 +59,11 @@ public abstract class AbstractKestraTrigger extends AbstractTrigger {
     protected Connection resolveConnection(RunContext runContext) throws IllegalVariableEvaluationException {
         DefaultAuthSupplier defaultAuth = defaultAuth(runContext);
         return new Connection(resolveKestraUrl(runContext, defaultAuth), resolveAuthorizationHeader(runContext, defaultAuth));
+    }
+
+    /** The validated proxy as a core HTTP client configuration, for calls that do not go through the SDK. */
+    protected Optional<ProxyConfiguration> resolveHttpProxy(RunContext runContext) throws IllegalVariableEvaluationException {
+        return KestraProxies.resolve(runContext, proxy).map(KestraProxies.Resolved::httpConfiguration);
     }
 
     protected record Connection(String baseUrl, String authorizationHeader) {
@@ -125,6 +139,7 @@ public abstract class AbstractKestraTrigger extends AbstractTrigger {
 
         var builder = KestraClient.builder();
         builder.url(normalizedUrl);
+        KestraProxies.resolve(runContext, proxy).ifPresent(resolved -> builder.proxy(resolved.sdk()));
         if (auth != null) {
             if (auth.apiToken != null && (auth.username != null || auth.password != null)) {
                 throw new IllegalArgumentException("Cannot use both API Token authentication and HTTP Basic authentication");

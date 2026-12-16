@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Optional;
 
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.Task;
@@ -40,6 +41,14 @@ public abstract class AbstractKestraTask extends Task {
     )
     @PluginProperty(group = "connection")
     private Auth auth;
+
+    @Schema(
+        title = "Proxy for calls to the Kestra API",
+        description = """
+            HTTP proxy used to reach the Kestra API, with optional Basic authentication (`username` and `password`, set together). Only HTTP proxies are supported: `type: SOCKS` is rejected, and `type` can be left out. Requires `address` and `port`. When unset, no proxy is used and the JVM proxy properties are ignored."""
+    )
+    @PluginProperty(group = "connection")
+    private ProxyConfiguration proxy;
 
     @Schema(title = "Override target tenant", description = "Tenant identifier applied to API calls; defaults to the current execution tenant.")
     @Setter
@@ -134,6 +143,7 @@ public abstract class AbstractKestraTask extends Task {
 
         var builder = KestraClient.builder();
         builder.url(normalizedUrl);
+        KestraProxies.resolve(runContext, proxy).ifPresent(resolved -> builder.proxy(resolved.sdk()));
         var rConnectTimeout = requirePositive(runContext.render(connectTimeout).as(Duration.class).orElse(null), "connectTimeout");
         if (rConnectTimeout != null) {
             builder.connectTimeout(rConnectTimeout);
