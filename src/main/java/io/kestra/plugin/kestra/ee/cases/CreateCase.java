@@ -133,6 +133,7 @@ import lombok.experimental.SuperBuilder;
                     namespace: "{{ trigger.namespace }}"
                     linkMatchingExecutions: true
                     deduplicationKey: "{{ trigger.namespace }}.{{ trigger.flowId }}"
+                    # the user running this flow needs EXECUTION VIEW on company.team, or the execution is not linked
                     executionId: "{{ trigger.executionId }}"
                 """
         )
@@ -199,7 +200,7 @@ public class CreateCase extends AbstractKestraTask implements RunnableTask<Creat
 
     @Schema(
         title = "The execution id to link",
-        description = "Defaults to the current task run's own triggering execution. Set this to `{{ trigger.executionId }}` when this task runs inside a Flow-trigger-driven system flow (e.g. the auto-generated \"keep attaching matching executions\" flow), so the upstream triggering execution is linked instead of the system flow's own execution."
+        description = "Defaults to the current task run's own triggering execution. Set this to `{{ trigger.executionId }}` when this task runs inside a Flow-trigger-driven system flow (e.g. the auto-generated \"keep attaching matching executions\" flow), so the upstream triggering execution is linked instead of the system flow's own execution. An execution of another flow is linked only if the user running this task has `EXECUTION` `VIEW` on that execution's namespace (or the target case auto-attaches that flow); otherwise the case is still created or joined and the execution is not linked."
     )
     @PluginProperty(group = "source")
     private Property<String> executionId;
