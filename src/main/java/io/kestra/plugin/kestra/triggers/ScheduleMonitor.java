@@ -265,8 +265,12 @@ public class ScheduleMonitor extends AbstractKestraTrigger implements TriggerOut
         try {
             var response = httpClient.request(request, String.class);
             // Redirects are not followed, so a 3xx comes back as a normal response
-            if (response.getStatus().getCode() < 200 || response.getStatus().getCode() >= 300) {
+            var code = response.getStatus().getCode();
+            if (code < 200 || code >= 300) {
                 throw searchFailed(response);
+            }
+            if (response.getBody() == null || response.getBody().isBlank()) {
+                throw new IllegalStateException("Triggers search returned an empty body (HTTP " + code + "): check that kestraUrl and proxy point to the Kestra API");
             }
             return response.getBody();
         } catch (HttpClientResponseException e) {

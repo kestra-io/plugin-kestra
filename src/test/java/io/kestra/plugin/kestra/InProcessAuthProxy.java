@@ -18,11 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.sun.net.httpserver.HttpServer;
 
-/**
- * Minimal HTTP forward proxy for plain-HTTP targets that answers 407 until it receives the expected
- * Basic {@code Proxy-Authorization}. Every authenticated request is forwarded to a stub Kestra server,
- * whatever host the request names, so a passing call proves the proxy was the only way out.
- */
+/** Forward proxy that answers 407 until the expected Basic Proxy-Authorization, then forwards to a stub. */
 final class InProcessAuthProxy implements AutoCloseable {
     private final ServerSocket serverSocket;
     private final HttpServer target;

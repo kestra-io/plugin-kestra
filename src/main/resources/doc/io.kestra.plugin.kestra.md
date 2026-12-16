@@ -50,7 +50,7 @@ Timeouts: set `connectTimeout` and `readTimeout` (ISO-8601 durations, must be po
 
 ## Triggers
 
-`triggers.ScheduleMonitor` polls for unhealthy schedule triggers — filter by `namespace` and `flowId`. Set `allowedDelay` (default 1 minute) and optionally `maxExecutionDuration` or `maxExecutionInterval`. The polling `interval` defaults to 60 seconds.
+`triggers.ScheduleMonitor` polls for unhealthy schedule triggers — filter by `namespace` and `flowId`. Set `allowedDelay` (default 1 minute) and optionally `maxExecutionDuration` or `maxExecutionInterval`. The polling `interval` defaults to 60 seconds. It calls Kestra through the core HTTP client: JVM proxy properties such as `-Dhttps.proxyHost` apply only when `kestra.tasks.http.use-system-proxy` is `true`, so set `proxy` explicitly otherwise, and add the Kestra host to `kestra.tasks.http.allowed-list` when one is configured.
 
 ## Enterprise Edition tasks
 

@@ -177,6 +177,15 @@ class KestraProxyTest {
     }
 
     @Test
+    void scheduleMonitorShouldReportAnEmptySearchBody() throws Exception {
+        try (var proxy = new InProcessAuthProxy(PROXY_USER, PROXY_PASSWORD, "")) {
+            var error = assertThrows(IllegalStateException.class, () -> monitor(proxy(proxy.port(), PROXY_PASSWORD)).runChecks(runContextFactory.of()));
+
+            assertThat(error.getMessage(), containsString("Triggers search returned an empty body (HTTP 200)"));
+        }
+    }
+
+    @Test
     void scheduleMonitorShouldReportARedirectAsAnErrorStatus() throws Exception {
         try (var proxy = new InProcessAuthProxy(PROXY_USER, PROXY_PASSWORD, 302, "moved elsewhere")) {
             var error = assertThrows(IllegalStateException.class, () -> monitor(proxy(proxy.port(), PROXY_PASSWORD)).runChecks(runContextFactory.of()));
