@@ -21,6 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @KestraTest
 class KestraClientAuthTest {
+    private static final String NO_CREDENTIALS_MESSAGE = "No Kestra API credentials found for this task. Set the `auth` property of the task, "
+        + "or set default SDK credentials on the namespace or the tenant (Enterprise Edition) or with the `kestra.tasks.sdk.authentication` "
+        + "configuration properties. To call a Kestra API that requires no authentication, set `auth.auto` to false. "
+        + "See https://kestra.io/docs/configuration/sdk-credentials";
+
     @Inject
     private RunContextFactory runContextFactory;
 
@@ -57,7 +62,18 @@ class KestraClientAuthTest {
             .auth(AbstractKestraTask.Auth.builder().build())
             .build();
 
-        assertThrows(IllegalArgumentException.class, () -> task.kestraClient(runContextFactory.of()));
+        var e = assertThrows(IllegalArgumentException.class, () -> task.kestraClient(runContextFactory.of()));
+
+        assertThat(e.getMessage(), is(NO_CREDENTIALS_MESSAGE));
+    }
+
+    @Test
+    void shouldFailWhenTheTaskSetsNoAuthAndNoDefaultCredentialsExist() {
+        List task = task().build();
+
+        var e = assertThrows(IllegalArgumentException.class, () -> task.kestraClient(runContextFactory.of()));
+
+        assertThat(e.getMessage(), is(NO_CREDENTIALS_MESSAGE));
     }
 
     @Test
@@ -83,6 +99,17 @@ class KestraClientAuthTest {
     }
 
     @Test
+    void shouldFailToResolveATriggerConnectionWhenNoDefaultCredentialsExist() {
+        ScheduleMonitor trigger = ScheduleMonitor.builder()
+            .kestraUrl(Property.ofValue("http://localhost:8080"))
+            .build();
+
+        var e = assertThrows(IllegalArgumentException.class, () -> trigger.resolveConnection(runContextFactory.of()));
+
+        assertThat(e.getMessage(), is(NO_CREDENTIALS_MESSAGE));
+    }
+
+    @Test
     void shouldSendNoAuthorizationHeaderForATriggerClientWhenAutoIsDisabledWithoutCredentials() throws Exception {
         ScheduleMonitor trigger = ScheduleMonitor.builder()
             .kestraUrl(Property.ofValue("http://localhost:8080"))
@@ -101,7 +128,20 @@ class KestraClientAuthTest {
             .auth(AbstractKestraTrigger.Auth.builder().build())
             .build();
 
-        assertThrows(IllegalArgumentException.class, () -> trigger.kestraClient(runContextFactory.of()));
+        var e = assertThrows(IllegalArgumentException.class, () -> trigger.kestraClient(runContextFactory.of()));
+
+        assertThat(e.getMessage(), is(NO_CREDENTIALS_MESSAGE));
+    }
+
+    @Test
+    void shouldFailForATriggerClientWhenItSetsNoAuthAndNoDefaultCredentialsExist() {
+        ScheduleMonitor trigger = ScheduleMonitor.builder()
+            .kestraUrl(Property.ofValue("http://localhost:8080"))
+            .build();
+
+        var e = assertThrows(IllegalArgumentException.class, () -> trigger.kestraClient(runContextFactory.of()));
+
+        assertThat(e.getMessage(), is(NO_CREDENTIALS_MESSAGE));
     }
 
     @Test

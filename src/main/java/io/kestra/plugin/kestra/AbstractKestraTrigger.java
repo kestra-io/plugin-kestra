@@ -117,18 +117,15 @@ public abstract class AbstractKestraTrigger extends AbstractTrigger {
 
     private String sdkAuthToHeader(DefaultAuthSupplier defaultAuth) {
         var autoAuth = defaultAuth.get();
-        if (autoAuth.isEmpty()) {
-            return null;
-        }
-        if (autoAuth.get().apiToken().isPresent()) {
+        if (autoAuth.isPresent() && autoAuth.get().apiToken().isPresent()) {
             return "Bearer " + autoAuth.get().apiToken().get();
         }
-        if (autoAuth.get().username().isPresent() && autoAuth.get().password().isPresent()) {
+        if (autoAuth.isPresent() && autoAuth.get().username().isPresent() && autoAuth.get().password().isPresent()) {
             return "Basic " + Base64.getEncoder().encodeToString(
                 (autoAuth.get().username().get() + ":" + autoAuth.get().password().get()).getBytes(StandardCharsets.UTF_8)
             );
         }
-        return null;
+        throw new IllegalArgumentException(DefaultAuthSupplier.NO_CREDENTIALS_MESSAGE);
     }
 
     protected KestraClient kestraClient(RunContext runContext) throws IllegalVariableEvaluationException {
@@ -161,35 +158,23 @@ public abstract class AbstractKestraTrigger extends AbstractTrigger {
             if (maybeUsername.isPresent() || maybePassword.isPresent()) {
                 throw new IllegalArgumentException("Both username and password are required for HTTP Basic authentication");
             }
+        }
 
-            Optional<SDK.Auth> autoAuth = defaultAuth.get();
-            if (autoAuth.isPresent()) {
-                if (autoAuth.get().apiToken().isPresent()) {
-                    return builder.tokenAuth(autoAuth.get().apiToken().get()).build();
-                }
-                if (autoAuth.get().username().isPresent() && autoAuth.get().password().isPresent()) {
-                    return builder.basicAuth(autoAuth.get().username().get(), autoAuth.get().password().get()).build();
-                }
+        Optional<SDK.Auth> autoAuth = defaultAuth.get();
+        if (autoAuth.isPresent()) {
+            if (autoAuth.get().apiToken().isPresent()) {
+                return builder.tokenAuth(autoAuth.get().apiToken().get()).build();
             }
-
-            if (runContext.render(auth.auto).as(Boolean.class).orElse(Boolean.TRUE)) {
-                throw new IllegalArgumentException("No authentication method provided. Set 'auth.auto' to false to call a Kestra API that requires no authentication.");
-            }
-
-            return builder.noAuth().build();
-        } else {
-            // try automatic authentication
-            Optional<SDK.Auth> autoAuth = defaultAuth.get();
-            if (autoAuth.isPresent()) {
-                if (autoAuth.get().apiToken().isPresent()) {
-                    return builder.tokenAuth(autoAuth.get().apiToken().get()).build();
-                }
-                if (autoAuth.get().username().isPresent() && autoAuth.get().password().isPresent()) {
-                    return builder.basicAuth(autoAuth.get().username().get(), autoAuth.get().password().get()).build();
-                }
+            if (autoAuth.get().username().isPresent() && autoAuth.get().password().isPresent()) {
+                return builder.basicAuth(autoAuth.get().username().get(), autoAuth.get().password().get()).build();
             }
         }
-        return builder.build();
+
+        if (auth != null && !runContext.render(auth.auto).as(Boolean.class).orElse(Boolean.TRUE)) {
+            return builder.noAuth().build();
+        }
+
+        throw new IllegalArgumentException(DefaultAuthSupplier.NO_CREDENTIALS_MESSAGE);
     }
 
     @Builder
