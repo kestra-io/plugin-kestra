@@ -75,10 +75,21 @@ plugin-kestra/
 
 ### Targeting an unreleased Kestra
 
-- `main` targets the released Kestra and is the only branch releases are cut from.
+- `main` targets the released Kestra, or the upcoming Kestra's RC during an RC window, and is the only branch releases are cut from.
 - Work needing an unreleased Kestra goes to `next/v<X.Y>` (e.g. `next/v2.1`), which sets `kestraVersion=<X.Y>.0-SNAPSHOT`; tests there run on the `develop` images and `kestraImageVersion` is ignored. Merge `main` into it regularly.
 - Each push to `next/v<X.Y>` publishes `io.kestra.plugin:plugin-kestra:<X.Y>.0-next-SNAPSHOT` (the `kestraVersion` core version with `-next` before `-SNAPSHOT`) to `https://central.sonatype.com/repository/maven-snapshots/`, for develop and RC instances: `kestra plugins install io.kestra.plugin:plugin-kestra:<X.Y>.0-next-SNAPSHOT --repositories=https://central.sonatype.com/repository/maven-snapshots/`. EE resolves the highest installed version by default, so pin `version: <X.Y>.0-next-SNAPSHOT` on the tasks when a released `plugin-kestra` is also installed.
-- Once Kestra X.Y is released: merge `next/v<X.Y>` into `main`, set `kestraVersion` and `kestraImageVersion` to the release, then delete the branch.
+- Release against the Kestra RC, before the final image. The Kestra X.Y.0 Docker image ships the newest plugin-kestra already released whose minimum core version (its `kestraVersion`, indexed at release) is at or below X.Y.0. A plugin-kestra released after that image misses it. That is how the 2.1.0 image shipped plugin-kestra 2.5.0, without `CaseEvent` or `SetTicket`.
+- When Kestra publishes `X.Y.0-rcN`:
+  1. Check that `io.kestra:core:X.Y.0-rcN`, `kestra/kestra:vX.Y.0-rcN-slim` and `kestra-ee:vX.Y.0-rcN-no-plugins` exist.
+  2. Wait until `io.kestra:kestra-api-client:X.Y.0-rcN` is on Maven Central. client-sdk tags it as `vX.Y.0-rcN-java` on its `next/v<X.Y>`.
+  3. On `next/v<X.Y>`, set `kestraVersion` and `kestraImageVersion` to `X.Y.0-rcN` and `kestra-api-client` to `X.Y.0-rcN`. Let CI go green, EE included.
+  4. Merge `next/v<X.Y>` into `main`, delete the branch, and release from `main`.
+  5. Check that the release is listed: `curl -s https://api.kestra.io/v1/plugins/artifacts/core-compatibility/X.Y.0 | jq '.[] | select(.artifactId=="plugin-kestra") | .versions[0]'`.
+  6. If a later RC changes the API, bump the three versions on `main` and release a patch.
+
+  Do all of this before the kestra-ee `Publish docker` workflow runs for `vX.Y.0`.
+- Once Kestra X.Y.0 is released: wait until `kestra-api-client:X.Y.0` is on Maven Central. Then set `kestraVersion`, `kestraImageVersion` and `kestra-api-client` to `X.Y.0` on `main`, so CI runs against the final image, and release a patch.
+- From the RC release on, `main` no longer serves Kestra X.(Y-1). Hotfixes for that line go to a `releases/vX.(Y-1).x` branch cut from the last commit before the merge.
 
 ## References
 
