@@ -24,6 +24,7 @@ import jakarta.inject.Inject;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @KestraTest
 class KillTest extends AbstractKestraOssContainerTest {
@@ -234,6 +235,77 @@ class KillTest extends AbstractKestraOssContainerTest {
         Awaitility.await()
             .atMost(Duration.ofSeconds(10))
             .until(checkExecutionState(parentExecution.getId(), StateType.FAILED));
+    }
+
+    @Test
+    void shouldWaitUntilExecutionIsKilled() throws Exception {
+        RunContext runContext = runContextFactory.of();
+
+        FlowWithSource flow = kestraTestDataUtils.createRandomizedPauseFlow(NAMESPACE);
+        kestraTestDataUtils.createRandomizedExecution(flow.getId(), flow.getNamespace());
+
+        var beforeExecution = queryExecution(flow.getId());
+        Awaitility.await().until(checkExecutionState(beforeExecution.getId(), StateType.PAUSED));
+
+        Kill killTask = Kill.builder()
+            .kestraUrl(Property.ofValue(KESTRA_URL))
+            .auth(
+                AbstractKestraTask.Auth.builder()
+                    .username(Property.ofValue(USERNAME))
+                    .password(Property.ofValue(PASSWORD))
+                    .build()
+            )
+            .tenantId(Property.ofValue(TENANT_ID))
+            .executionId(Property.ofValue(beforeExecution.getId()))
+            .propagateKill(Property.ofValue(false))
+            .wait(Property.ofValue(true))
+            .build();
+
+        VoidOutput output = killTask.run(runContext);
+
+        assertThat(output, is(nullValue()));
+        // No Awaitility here: with wait enabled the execution is already terminal on return.
+        assertThat(
+            kestraTestDataUtils.getExecution(beforeExecution.getId()).getState().getCurrent(),
+            is(StateType.KILLED)
+        );
+    }
+
+    @Test
+    void shouldFailWhenWaitTimesOut() throws Exception {
+        RunContext runContext = runContextFactory.of();
+
+        FlowWithSource subFlow = kestraTestDataUtils.createRandomizedPauseFlow(NAMESPACE);
+        FlowWithSource parentFlow = kestraTestDataUtils.createRandomizedSubFlow(NAMESPACE, subFlow.getId());
+        kestraTestDataUtils.createRandomizedExecution(parentFlow.getId(), parentFlow.getNamespace());
+
+        var parentExecution = queryExecution(parentFlow.getId());
+        Awaitility.await()
+            .atMost(Duration.ofSeconds(2))
+            .until(checkExecutionState(parentExecution.getId(), StateType.RUNNING));
+        var subExecution = queryExecution(subFlow.getId());
+        Awaitility.await()
+            .atMost(Duration.ofSeconds(2))
+            .until(checkExecutionState(subExecution.getId(), StateType.PAUSED));
+
+        // Without propagation the parent stays KILLING while the sub execution is paused.
+        Kill killTask = Kill.builder()
+            .kestraUrl(Property.ofValue(KESTRA_URL))
+            .auth(
+                AbstractKestraTask.Auth.builder()
+                    .username(Property.ofValue(USERNAME))
+                    .password(Property.ofValue(PASSWORD))
+                    .build()
+            )
+            .tenantId(Property.ofValue(TENANT_ID))
+            .executionId(Property.ofValue(parentExecution.getId()))
+            .propagateKill(Property.ofValue(false))
+            .wait(Property.ofValue(true))
+            .waitTimeout(Property.ofValue(Duration.ofSeconds(1)))
+            .build();
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> killTask.run(runContext));
+        assertThat(exception.getMessage(), containsString("did not reach a terminal state"));
     }
 
     private ApiLightExecution queryExecution(String flowId) throws Exception {
