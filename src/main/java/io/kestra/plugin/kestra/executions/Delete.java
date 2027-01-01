@@ -116,7 +116,7 @@ public class Delete extends AbstractKestraTask implements RunnableTask<VoidOutpu
         } else {
 
             StateType state = execution.getState().getCurrent();
-            boolean isTerminated = isTerminated(state);
+            boolean isTerminated = Kill.isTerminated(state);
 
             if (!isTerminated) {
                 throw new IllegalArgumentException(
@@ -131,15 +131,5 @@ public class Delete extends AbstractKestraTask implements RunnableTask<VoidOutpu
         }
 
         return null;
-    }
-
-    private boolean isTerminated(StateType stateType) {
-        return stateType == StateType.FAILED
-            || stateType == StateType.WARNING
-            || stateType == StateType.SUCCESS
-            || stateType == StateType.KILLED
-            || stateType == StateType.CANCELLED
-            || stateType == StateType.RETRIED
-            || stateType == StateType.SKIPPED;
     }
 }

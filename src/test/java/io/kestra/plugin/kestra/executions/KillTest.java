@@ -24,6 +24,7 @@ import jakarta.inject.Inject;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @KestraTest
 class KillTest extends AbstractKestraOssContainerTest {
@@ -234,6 +235,75 @@ class KillTest extends AbstractKestraOssContainerTest {
         Awaitility.await()
             .atMost(Duration.ofSeconds(10))
             .until(checkExecutionState(parentExecution.getId(), StateType.FAILED));
+    }
+
+    @Test
+    void shouldWaitUntilExecutionIsKilled() throws Exception {
+        var runContext = runContextFactory.of();
+
+        var flow = kestraTestDataUtils.createRandomizedPauseFlow(NAMESPACE);
+        kestraTestDataUtils.createRandomizedExecution(flow.getId(), flow.getNamespace());
+
+        var beforeExecution = queryExecution(flow.getId());
+        Awaitility.await().until(checkExecutionState(beforeExecution.getId(), StateType.PAUSED));
+
+        var killTask = Kill.builder()
+            .kestraUrl(Property.ofValue(KESTRA_URL))
+            .auth(
+                AbstractKestraTask.Auth.builder()
+                    .username(Property.ofValue(USERNAME))
+                    .password(Property.ofValue(PASSWORD))
+                    .build()
+            )
+            .tenantId(Property.ofValue(TENANT_ID))
+            .executionId(Property.ofValue(beforeExecution.getId()))
+            .propagateKill(Property.ofValue(false))
+            .wait(Property.ofValue(true))
+            .build();
+
+        killTask.run(runContext);
+
+        assertThat(
+            kestraTestDataUtils.getExecution(beforeExecution.getId()).getState().getCurrent(),
+            is(StateType.KILLED)
+        );
+    }
+
+    @Test
+    void shouldFailWhenWaitExceedsMaxDuration() throws Exception {
+        var runContext = runContextFactory.of();
+
+        var subFlow = kestraTestDataUtils.createRandomizedPauseFlow(NAMESPACE);
+        var parentFlow = kestraTestDataUtils.createRandomizedSubFlow(NAMESPACE, subFlow.getId());
+        kestraTestDataUtils.createRandomizedExecution(parentFlow.getId(), parentFlow.getNamespace());
+
+        var parentExecution = queryExecution(parentFlow.getId());
+        Awaitility.await()
+            .atMost(Duration.ofSeconds(10))
+            .until(checkExecutionState(parentExecution.getId(), StateType.RUNNING));
+        var subExecution = queryExecution(subFlow.getId());
+        Awaitility.await()
+            .atMost(Duration.ofSeconds(10))
+            .until(checkExecutionState(subExecution.getId(), StateType.PAUSED));
+
+        // Without propagation the parent stays KILLING while the sub execution is paused.
+        var killTask = Kill.builder()
+            .kestraUrl(Property.ofValue(KESTRA_URL))
+            .auth(
+                AbstractKestraTask.Auth.builder()
+                    .username(Property.ofValue(USERNAME))
+                    .password(Property.ofValue(PASSWORD))
+                    .build()
+            )
+            .tenantId(Property.ofValue(TENANT_ID))
+            .executionId(Property.ofValue(parentExecution.getId()))
+            .propagateKill(Property.ofValue(false))
+            .wait(Property.ofValue(true))
+            .maxDuration(Property.ofValue(Duration.ofSeconds(1)))
+            .build();
+
+        var exception = assertThrows(IllegalStateException.class, () -> killTask.run(runContext));
+        assertThat(exception.getMessage(), containsString("is still KILLING"));
     }
 
     private ApiLightExecution queryExecution(String flowId) throws Exception {
