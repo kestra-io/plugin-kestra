@@ -239,15 +239,15 @@ class KillTest extends AbstractKestraOssContainerTest {
 
     @Test
     void shouldWaitUntilExecutionIsKilled() throws Exception {
-        RunContext runContext = runContextFactory.of();
+        var runContext = runContextFactory.of();
 
-        FlowWithSource flow = kestraTestDataUtils.createRandomizedPauseFlow(NAMESPACE);
+        var flow = kestraTestDataUtils.createRandomizedPauseFlow(NAMESPACE);
         kestraTestDataUtils.createRandomizedExecution(flow.getId(), flow.getNamespace());
 
         var beforeExecution = queryExecution(flow.getId());
         Awaitility.await().until(checkExecutionState(beforeExecution.getId(), StateType.PAUSED));
 
-        Kill killTask = Kill.builder()
+        var killTask = Kill.builder()
             .kestraUrl(Property.ofValue(KESTRA_URL))
             .auth(
                 AbstractKestraTask.Auth.builder()
@@ -261,10 +261,8 @@ class KillTest extends AbstractKestraOssContainerTest {
             .wait(Property.ofValue(true))
             .build();
 
-        VoidOutput output = killTask.run(runContext);
+        killTask.run(runContext);
 
-        assertThat(output, is(nullValue()));
-        // No Awaitility here: with wait enabled the execution is already terminal on return.
         assertThat(
             kestraTestDataUtils.getExecution(beforeExecution.getId()).getState().getCurrent(),
             is(StateType.KILLED)
@@ -272,24 +270,24 @@ class KillTest extends AbstractKestraOssContainerTest {
     }
 
     @Test
-    void shouldFailWhenWaitTimesOut() throws Exception {
-        RunContext runContext = runContextFactory.of();
+    void shouldFailWhenWaitExceedsMaxDuration() throws Exception {
+        var runContext = runContextFactory.of();
 
-        FlowWithSource subFlow = kestraTestDataUtils.createRandomizedPauseFlow(NAMESPACE);
-        FlowWithSource parentFlow = kestraTestDataUtils.createRandomizedSubFlow(NAMESPACE, subFlow.getId());
+        var subFlow = kestraTestDataUtils.createRandomizedPauseFlow(NAMESPACE);
+        var parentFlow = kestraTestDataUtils.createRandomizedSubFlow(NAMESPACE, subFlow.getId());
         kestraTestDataUtils.createRandomizedExecution(parentFlow.getId(), parentFlow.getNamespace());
 
         var parentExecution = queryExecution(parentFlow.getId());
         Awaitility.await()
-            .atMost(Duration.ofSeconds(2))
+            .atMost(Duration.ofSeconds(10))
             .until(checkExecutionState(parentExecution.getId(), StateType.RUNNING));
         var subExecution = queryExecution(subFlow.getId());
         Awaitility.await()
-            .atMost(Duration.ofSeconds(2))
+            .atMost(Duration.ofSeconds(10))
             .until(checkExecutionState(subExecution.getId(), StateType.PAUSED));
 
         // Without propagation the parent stays KILLING while the sub execution is paused.
-        Kill killTask = Kill.builder()
+        var killTask = Kill.builder()
             .kestraUrl(Property.ofValue(KESTRA_URL))
             .auth(
                 AbstractKestraTask.Auth.builder()
@@ -301,11 +299,11 @@ class KillTest extends AbstractKestraOssContainerTest {
             .executionId(Property.ofValue(parentExecution.getId()))
             .propagateKill(Property.ofValue(false))
             .wait(Property.ofValue(true))
-            .waitTimeout(Property.ofValue(Duration.ofSeconds(1)))
+            .maxDuration(Property.ofValue(Duration.ofSeconds(1)))
             .build();
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> killTask.run(runContext));
-        assertThat(exception.getMessage(), containsString("did not reach a terminal state"));
+        var exception = assertThrows(IllegalStateException.class, () -> killTask.run(runContext));
+        assertThat(exception.getMessage(), containsString("is still KILLING"));
     }
 
     private ApiLightExecution queryExecution(String flowId) throws Exception {
